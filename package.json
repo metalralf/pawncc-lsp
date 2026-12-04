@@ -23,9 +23,6 @@
     "lsp",
     "language-server"
   ],
-  "activationEvents": [
-    "onLanguage:pawn"
-  ],
   "main": "./out/client/extension.js",
   "contributes": {
     "languages": [
