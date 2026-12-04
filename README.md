@@ -33,7 +33,9 @@ market wires `pawncc` itself into an LSP (verified inventory:
   on the reference gamemode, with signatures, params, referrers).
 - ✅ Tier 2b — goto-definition, find-references (occurrence-based; comments
   and strings excluded), documentSymbol outline.
-- ⏳ Packaging — `vsce package` → VSIX; Marketplace publishing.
+- ✅ Packaging — `vsce package` → `pawncc-lsp-0.0.1.vsix` (701 KB); Marketplace
+  publishing pending (language-id conflict decision + publisher account).
+- ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.
 
 ## Develop
 
