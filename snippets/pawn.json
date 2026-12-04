@@ -1,0 +1,133 @@
+{
+  "OnGameModeInit": {
+    "prefix": "ongamemodeinit",
+    "body": [
+      "public OnGameModeInit()",
+      "{",
+      "\t$0",
+      "\treturn 1;",
+      "}"
+    ],
+    "description": "Gamemode initialization callback"
+  },
+  "OnPlayerConnect": {
+    "prefix": "onplayerconnect",
+    "body": [
+      "public OnPlayerConnect(playerid)",
+      "{",
+      "\t$0",
+      "\treturn 1;",
+      "}"
+    ],
+    "description": "Player connected callback"
+  },
+  "OnPlayerDisconnect": {
+    "prefix": "onplayerdisconnect",
+    "body": [
+      "public OnPlayerDisconnect(playerid, reason)",
+      "{",
+      "\t$0",
+      "\treturn 1;",
+      "}"
+    ],
+    "description": "Player disconnected callback"
+  },
+  "OnDialogResponse": {
+    "prefix": "ondialogresponse",
+    "body": [
+      "public OnDialogResponse(playerid, dialogid, response, listitem, inputtext[])",
+      "{",
+      "\tif (dialogid == ${1:YOUR_DIALOG_ID})",
+      "\t{",
+      "\t\tif (!response) return 1;",
+      "\t\t$0",
+      "\t}",
+      "\treturn 1;",
+      "}"
+    ],
+    "description": "Dialog response callback with dialogid branch"
+  },
+  "Command": {
+    "prefix": "cmd",
+    "body": ["CMD:${1:name}(playerid, params[])", "{", "\t$0", "\treturn 1;", "}"],
+    "description": "Pawn.CMD / ZCMD command handler"
+  },
+  "Stock function": {
+    "prefix": "stock",
+    "body": ["stock ${1:FunctionName}(${2:args[]})", "{", "\t$0", "\treturn 1;", "}"],
+    "description": "Reusable stock function"
+  },
+  "Forward declaration": {
+    "prefix": "forward",
+    "body": ["forward ${1:FunctionName}(${2:args[]});"],
+    "description": "Forward declaration for a public callback"
+  },
+  "Native declaration": {
+    "prefix": "native",
+    "body": ["native ${1:FunctionName}(${2:playerid}, ${3:const message[]});"],
+    "description": "Native function declaration"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": ["enum ${1:EnumName}", "{", "\t${2:VALUE_A},", "\t${3:VALUE_B}$0", "}"],
+    "description": "Enumerated constant list"
+  },
+  "New variable": {
+    "prefix": "new",
+    "body": ["new ${1:name}${2:[]}${3: = ${4:value}};"],
+    "description": "Variable declaration"
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": ["for (new ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++)", "{", "\t$0", "}"],
+    "description": "Counting for loop"
+  },
+  "For players loop": {
+    "prefix": "forplayers",
+    "body": [
+      "for (new ${1:i} = 0; $1 < MAX_PLAYERS; $1++)",
+      "{",
+      "\tif (!IsPlayerConnected($1)) continue;",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over all connected players"
+  },
+  "While loop": {
+    "prefix": "while",
+    "body": ["while (${1:condition})", "{", "\t$0", "}"],
+    "description": "While loop"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": ["switch (${1:value})", "{", "\tcase ${2:0}:", "\t\t$0", "}"],
+    "description": "Switch statement"
+  },
+  "Format string": {
+    "prefix": "format",
+    "body": ["format(${1:output}, sizeof($1), \"${2:%s}\", ${3:value});"],
+    "description": "format() into a buffer sized with sizeof"
+  },
+  "SendClientMessage": {
+    "prefix": "scm",
+    "body": ["SendClientMessage(playerid, ${1:0xFFFFFFFF}, \"${2:message}\");"],
+    "description": "Send a colored chat message to one player"
+  },
+  "ShowPlayerDialog": {
+    "prefix": "dialog",
+    "body": [
+      "ShowPlayerDialog(playerid, ${1:DIALOG_ID}, DIALOG_STYLE_${2:MSGBOX}, \"${3:Caption}\", \"${4:Info}\", \"${5:Yes}\", \"${6:No}\");"
+    ],
+    "description": "Show a dialog with the standard style constants"
+  },
+  "Doc comment": {
+    "prefix": "doccomment",
+    "body": ["/**", " * $0", " */"],
+    "description": "Block doc comment"
+  },
+  "Region markers": {
+    "prefix": "region",
+    "body": ["//#region ${1:name}", "$0", "//#endregion"],
+    "description": "Collapsible region markers (folding supported)"
+  }
+}

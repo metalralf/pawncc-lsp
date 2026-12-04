@@ -13,6 +13,8 @@ truth:
 | **Completion** (2,100+ functions, constants, enums) | the compiler's `-r` pawndoc cross-reference dump |
 | **Hover** (exact signatures, param names/types, referrers) | same dump |
 | **goto-def / find-references / file outline** | the line indexer: comment/string-aware spans over every workspace `.pwn`/`.inc` |
+| **Signature help** while typing `f(` | the `-r` dump, with active-parameter tracking |
+| **Snippets** | curated SA-MP/open.mp set (`snippets/pawn.json`) |
 | **Syntax highlighting** | bundled TextMate grammar (`syntaxes/Pawn.tmLanguage`) |
 
 ## Why
@@ -34,6 +36,8 @@ market wires `pawncc` itself into an LSP (verified inventory:
   on the reference gamemode, with signatures, params, referrers).
 - ✅ Tier 2b — goto-definition, find-references (occurrence-based; comments
   and strings excluded), documentSymbol outline.
+- ✅ Editor extras ported from competitor extensions — signature help,
+  snippets, `/** */` auto-close + region folding, `.p`/`.pawn` file claims.
 - ✅ Packaging — `vsce package` → `pawncc-lsp-0.0.1.vsix` (701 KB); Marketplace
   publishing pending (language-id conflict decision + publisher account).
 - ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.

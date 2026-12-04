@@ -16,6 +16,8 @@ import {
   CompletionItemKind,
   Hover,
   TextDocumentPositionParams,
+  SignatureHelp,
+  SignatureInformation,
   Diagnostic,
   DiagnosticSeverity,
   Range,
@@ -77,6 +79,7 @@ connection.onInitialize((params: InitializeParams) => {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       completionProvider: { triggerCharacters: ["."] },
       hoverProvider: true,
+      signatureHelpProvider: { triggerCharacters: ["(", ","] },
       definitionProvider: true,
       referencesProvider: true,
       documentSymbolProvider: true,
@@ -290,6 +293,46 @@ connection.onHover((params: TextDocumentPositionParams): Hover | null => {
     lines.push("", `referenced by ${fn.referrers.length} symbol(s), e.g. ${fn.referrers.slice(0, 3).join(", ")}`);
   }
   return { contents: { kind: "markdown", value: lines.join("\n") } };
+});
+
+connection.onSignatureHelp((params: TextDocumentPositionParams): SignatureHelp | null => {
+  if (!index) return null;
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return null;
+  const text = doc.getText();
+  const offset = doc.offsetAt(params.position);
+  let depth = 0;
+  let commas = 0;
+  let paren = -1;
+  for (let i = offset - 1; i >= 0; i--) {
+    const c = text[i];
+    if (c === ")") depth++;
+    else if (c === "(") {
+      if (depth === 0) {
+        paren = i;
+        break;
+      }
+      depth--;
+    } else if (c === "," && depth === 0) commas++;
+    else if (c === ";" || c === "{" || c === "}") break;
+  }
+  if (paren < 0) return null;
+  let end = paren;
+  while (end > 0 && /\s/.test(text[end - 1])) end--;
+  let start = end;
+  while (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) start--;
+  const word = text.slice(start, end);
+  if (!word) return null;
+  const fn = index.functions.find((f) => f.name === word);
+  if (!fn) return null;
+  const parameters = fn.params.map((p) => ({ label: p.name }));
+  const signature: SignatureInformation = { label: fn.syntax, parameters };
+  if (fn.library) signature.documentation = `library: ${fn.library}`;
+  return {
+    signatures: [signature],
+    activeSignature: 0,
+    activeParameter: parameters.length > 0 ? Math.min(commas, parameters.length - 1) : 0,
+  };
 });
 
 /* ---------------- Tier 2b: definition / references / document symbols ---------------- */

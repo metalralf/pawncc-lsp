@@ -181,6 +181,21 @@ await withSession("good", async (client, fixture) => {
   check(md.includes("Add(a, b)"), "hover shows signature", md);
   check(md.includes("a") && md.includes("b"), "hover lists params", md);
 
+  const sigLine = text.split("\n").findIndex((l) => l.includes("= Add("));
+  const sigChar = text.split("\n")[sigLine].indexOf("3");
+  const sig = await client.request("textDocument/signatureHelp", {
+    textDocument: { uri: fileUri(main) },
+    position: { line: sigLine, character: sigChar },
+  });
+  check(
+    sig &&
+      sig.signatures[0]?.label === "Add(a, b)" &&
+      sig.signatures[0]?.parameters?.length === 2 &&
+      sig.activeParameter === 1,
+    `signature help on Add(2, |3) has label + activeParameter 1 (got ${JSON.stringify(sig)})`,
+    ""
+  );
+
   const defRes = await client.request("textDocument/definition", {
     textDocument: { uri: fileUri(main) },
     position: pos,

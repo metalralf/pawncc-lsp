@@ -37,9 +37,17 @@
         ],
         "extensions": [
           ".pwn",
-          ".inc"
+          ".inc",
+          ".p",
+          ".pawn"
         ],
         "configuration": "./language-configuration.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "pawn",
+        "path": "./snippets/pawn.json"
       }
     ],
     "grammars": [
