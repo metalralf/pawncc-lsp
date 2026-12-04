@@ -31,6 +31,7 @@ export function activate(context: ExtensionContext): void {
         flags: cfg.get<string[]>("flags"),
         debounceMs: cfg.get<number>("debounceMs"),
         symbols: cfg.get<boolean>("symbols"),
+        env: cfg.get<Record<string, string>>("env"),
       },
     },
   };
