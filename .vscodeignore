@@ -1,0 +1,14 @@
+.crush/**
+.vscode/**
+.git/**
+.gitignore
+AGENTS.md
+tsconfig.json
+package-lock.json
+src/**
+scripts/**
+docs/**
+*.vsix
+*.log
+*.amx
+tmp/**

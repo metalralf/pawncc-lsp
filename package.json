@@ -5,6 +5,10 @@
   "version": "0.0.1",
   "publisher": "metalralf",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/metalralf/pawncc-lsp.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
