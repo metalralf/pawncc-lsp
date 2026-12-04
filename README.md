@@ -12,7 +12,7 @@ truth:
 | **Diagnostics on open/save/type** (errors + warnings, in includes too) | live `pawncc` runs (~1.7 s for a 111-file gamemode) — same parser your build uses |
 | **Completion** (2,100+ functions, constants, enums) | the compiler's `-r` pawndoc cross-reference dump |
 | **Hover** (exact signatures, param names/types, referrers) | same dump |
-| goto-def / find-references | planned (tier 2b: line indexer over sources) |
+| **goto-def / find-references / file outline** | the line indexer: comment/string-aware spans over every workspace `.pwn`/`.inc` |
 
 ## Why
 
@@ -31,7 +31,8 @@ market wires `pawncc` itself into an LSP (verified inventory:
   debounced on change, immediate on open/save.
 - ✅ Tier 2a — completion + hover from the `-r` symbol dump (2,102 functions
   on the reference gamemode, with signatures, params, referrers).
-- ⏳ Tier 2b — goto-def / references (line indexer).
+- ✅ Tier 2b — goto-definition, find-references (occurrence-based; comments
+  and strings excluded), documentSymbol outline.
 - ⏳ Packaging — `vsce package` → VSIX; Marketplace publishing.
 
 ## Develop

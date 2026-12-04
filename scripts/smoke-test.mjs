@@ -2,7 +2,10 @@
 /**
  * Smoke test: speaks raw LSP over stdio to out/server/server.js and asserts
  *   1. broken fixture -> publishDiagnostics contains a pawncc error
- *   2. good fixture   -> completion finds `Add`, hover shows its syntax
+ *   2. good fixture   -> completion/hover on `Add`, plus tier 2b:
+ *      definition (cross-file, local var, param), references, documentSymbol
+ *   3. real repo      -> index scale, signature round-trip, tier 2b
+ *      definition of a native + multi-file references with comments excluded
  *
  * Usage: npm run smoke   (after `npm run compile`)
  * Compiler: $PAWNCC_BIN (+ $PAWNCC_LIBDIR as LD_LIBRARY_PATH), else the
@@ -148,6 +151,7 @@ console.log("[2] completion + hover on good fixture");
 await withSession("good", async (client, fixture) => {
   const fs = await import("node:fs");
   const main = join(fixture, "main.pwn");
+  const helper = join(fixture, "helper.inc");
   const text = fs.readFileSync(main, "utf8");
   client.notify("textDocument/didOpen", {
     textDocument: { uri: fileUri(main), languageId: "pawn", version: 1, text },
@@ -176,6 +180,71 @@ await withSession("good", async (client, fixture) => {
   const md = hover?.contents?.value ?? "";
   check(md.includes("Add(a, b)"), "hover shows signature", md);
   check(md.includes("a") && md.includes("b"), "hover lists params", md);
+
+  const defRes = await client.request("textDocument/definition", {
+    textDocument: { uri: fileUri(main) },
+    position: pos,
+  });
+  const defList = Array.isArray(defRes) ? defRes : defRes ? [defRes] : [];
+  check(
+    defList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === 0),
+    "definition of Add resolves to helper.inc",
+    JSON.stringify(defList)
+  );
+
+  const refRes = await client.request("textDocument/references", {
+    textDocument: { uri: fileUri(main) },
+    position: pos,
+    context: { includeDeclaration: true },
+  });
+  const refList = Array.isArray(refRes) ? refRes : [];
+  check(
+    refList.some((r) => r.uri.endsWith("helper.inc") && r.range.start.line === 0) &&
+      refList.some((r) => r.uri === fileUri(main) && r.range.start.line === 4) &&
+      refList.length >= 2,
+    `references cover definition + call site (${refList.length} total)`,
+    JSON.stringify(refList)
+  );
+
+  const symRes = await client.request("textDocument/documentSymbol", {
+    textDocument: { uri: fileUri(main) },
+  });
+  const symList = Array.isArray(symRes) ? symRes : [];
+  check(
+    symList.some((s) => s.name === "OnGameModeInit"),
+    `documentSymbol outline has OnGameModeInit (${symList.map((s) => s.name).join(", ")})`,
+    ""
+  );
+
+  const totalLine = text.split("\n").findIndex((l) => l.includes("new total"));
+  const totalChar = text.split("\n")[totalLine].indexOf("total");
+  const localDef = await client.request("textDocument/definition", {
+    textDocument: { uri: fileUri(main) },
+    position: { line: totalLine, character: totalChar },
+  });
+  const localList = Array.isArray(localDef) ? localDef : localDef ? [localDef] : [];
+  check(
+    localList.some((d) => d.uri === fileUri(main) && d.range.start.line === totalLine),
+    "definition of local total -> its declaration",
+    JSON.stringify(localList)
+  );
+
+  client.notify("textDocument/didOpen", {
+    textDocument: { uri: fileUri(helper), languageId: "pawn", version: 1, text: fs.readFileSync(helper, "utf8") },
+  });
+  const helperLines = fs.readFileSync(helper, "utf8").split("\n");
+  const retLine = helperLines.findIndex((l) => l.includes("return"));
+  const paramChar = helperLines[retLine].indexOf("b");
+  const paramDef = await client.request("textDocument/definition", {
+    textDocument: { uri: fileUri(helper) },
+    position: { line: retLine, character: paramChar },
+  });
+  const paramList = Array.isArray(paramDef) ? paramDef : paramDef ? [paramDef] : [];
+  check(
+    paramList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === 0),
+    "definition of param b -> helper.inc",
+    JSON.stringify(paramList)
+  );
 });
 
 /* ---------- 3. real repo: index scale + diagnostics ---------- */
@@ -221,6 +290,58 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
     check(!!cm && /ChargeMoney\(playerid, amount, err\[\]\)/.test(cm.detail ?? ""), "ChargeMoney carries its real signature", cm?.detail);
     const diags = await client.waitForDiagnostics(fileUri(main), 30000);
     check(Array.isArray(diags.diagnostics), `repo diagnostics published (${diags.diagnostics.length} issue(s))`);
+
+    const fs = await import("node:fs");
+    const scIdx = text.search(/\bSendClientMessage\b/);
+    let scOk = false;
+    let scWhy = "anchor missing in main";
+    if (scIdx >= 0) {
+      const scLine = text.slice(0, scIdx).split("\n").length - 1;
+      const scChar = scIdx - (text.lastIndexOf("\n", scIdx) + 1);
+      const d = await client.request("textDocument/definition", {
+        textDocument: { uri: fileUri(main) },
+        position: { line: scLine, character: scChar },
+      });
+      const list = Array.isArray(d) ? d : d ? [d] : [];
+      for (const cand of list) {
+        const target = decodeURIComponent(cand.uri.replace(/^file:\/\//, ""));
+        let lineText = "";
+        try {
+          lineText = fs.readFileSync(target, "utf8").split(/\r?\n/)[cand.range.start.line] ?? "";
+        } catch {
+          continue;
+        }
+        scWhy = `${target}:${cand.range.start.line + 1}: ${lineText.trim()}`;
+        if (/native\s+(?:bool:)?SendClientMessage\s*\(/.test(lineText)) {
+          scOk = true;
+          break;
+        }
+      }
+    }
+    check(scOk, "definition of SendClientMessage resolves to its native declaration", scWhy);
+
+    const fpIdx = text.search(/\bFreezePlayer\b/);
+    let fpOk = false;
+    let fpWhy = "anchor missing in main";
+    if (fpIdx >= 0) {
+      const fpLine = text.slice(0, fpIdx).split("\n").length - 1;
+      const fpChar = fpIdx - (text.lastIndexOf("\n", fpIdx) + 1);
+      const r = await client.request("textDocument/references", {
+        textDocument: { uri: fileUri(main) },
+        position: { line: fpLine, character: fpChar },
+        context: { includeDeclaration: true },
+      });
+      const list = Array.isArray(r) ? r : [];
+      const files = new Set(list.map((x) => decodeURIComponent(x.uri.replace(/^file:\/\//, ""))));
+      const commentLeak = list.some(
+        (x) =>
+          decodeURIComponent(x.uri.replace(/^file:\/\//, "")).endsWith("player_update.inc") &&
+          x.range.start.line === 20
+      );
+      fpOk = list.length >= 4 && files.size >= 3 && !commentLeak;
+      fpWhy = `${list.length} site(s) in ${files.size} file(s), comment occurrence leaked: ${commentLeak}`;
+    }
+    check(fpOk, "references of FreezePlayer span files, comments excluded", fpWhy);
   } finally {
     client.kill();
   }

@@ -4,7 +4,7 @@
  * Tier 1: diagnostics from a real pawncc run (on open, save, and debounced
  *         on change). Errors in includes are attributed to their own files.
  * Tier 2a: completion + hover from the `-r` pawndoc symbol dump.
- * Tier 2b (TODO): goto-def / references via a line indexer.
+ * Tier 2b: goto-def / find-references / document symbols from the line index.
  */
 import {
   createConnection,
@@ -19,6 +19,9 @@ import {
   Diagnostic,
   DiagnosticSeverity,
   Range,
+  Location,
+  DocumentSymbol,
+  SymbolKind,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
@@ -26,6 +29,7 @@ import { readdir } from "node:fs/promises";
 import { join, extname, basename, resolve } from "node:path";
 import { runPawncc, PawnccIssue } from "./compiler";
 import { parsePawndoc, discardSymbols, SymbolIndex, FunctionSymbol } from "./pawndoc";
+import { buildIndex, SourceIndex, IndexSymbol } from "./indexer";
 
 interface PawnccSettings {
   executable: string;
@@ -53,6 +57,7 @@ const documents = new TextDocuments(TextDocument);
 let settings: PawnccSettings = { ...DEFAULTS };
 let workspaceRoot = process.cwd();
 let index: SymbolIndex | undefined;
+let sourceIndex: SourceIndex | undefined;
 let validateTimer: NodeJS.Timeout | undefined;
 let running = false;
 let queued = false;
@@ -72,6 +77,9 @@ connection.onInitialize((params: InitializeParams) => {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       completionProvider: { triggerCharacters: ["."] },
       hoverProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      documentSymbolProvider: true,
     },
   };
 });
@@ -137,6 +145,13 @@ async function validate(trigger: string): Promise<void> {
   }
   running = true;
   try {
+    const indexStarted = Date.now();
+    sourceIndex = await buildIndex(workspaceRoot);
+    connection.console.log(
+      `[pawncc-lsp] source index: ${sourceIndex.files} files, ${sourceIndex.definitions.size} names in ${
+        Date.now() - indexStarted
+      }ms (${trigger})`
+    );
     const mainScript = await detectMainScript();
     if (!mainScript) {
       connection.console.log(`[pawncc-lsp] no .pwn found in ${workspaceRoot}; skipping (${trigger})`);
@@ -157,6 +172,15 @@ async function validate(trigger: string): Promise<void> {
     if (result.symbolsPath) {
       try {
         index = await parsePawndoc(result.symbolsPath);
+        if (sourceIndex) {
+          for (const fn of index.functions) {
+            const def = sourceIndex.definitions.get(fn.name)?.find((d) => d.kind === "function");
+            if (def) {
+              fn.line = def.line;
+              fn.file = def.file;
+            }
+          }
+        }
         connection.console.log(
           `[pawncc-lsp] indexed ${index.functions.length} functions, ` +
             `${index.constants.size} constants, ${index.enums.size} enums in ${result.elapsedMs}ms (${trigger})`
@@ -266,6 +290,91 @@ connection.onHover((params: TextDocumentPositionParams): Hover | null => {
     lines.push("", `referenced by ${fn.referrers.length} symbol(s), e.g. ${fn.referrers.slice(0, 3).join(", ")}`);
   }
   return { contents: { kind: "markdown", value: lines.join("\n") } };
+});
+
+/* ---------------- Tier 2b: definition / references / document symbols ---------------- */
+
+function toLocation(sym: IndexSymbol): Location {
+  return {
+    uri: URI.file(sym.file).toString(),
+    range: {
+      start: { line: sym.line - 1, character: sym.col },
+      end: { line: sym.line - 1, character: sym.col + sym.name.length },
+    },
+  };
+}
+
+connection.onDefinition((params: TextDocumentPositionParams): Location[] | null => {
+  if (!sourceIndex) return null;
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return null;
+  const word = wordAt(doc, params.position);
+  if (!word) return null;
+  const defs = sourceIndex.definitions.get(word);
+  return defs && defs.length > 0 ? defs.map(toLocation) : null;
+});
+
+connection.onReferences((params) => {
+  if (!sourceIndex) return null;
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return null;
+  const word = wordAt(doc, params.position);
+  if (!word) return null;
+  const occs = sourceIndex.occurrences.get(word);
+  if (!occs || occs.length === 0) return null;
+  let excluded: Set<string> | undefined;
+  if (!params.context.includeDeclaration) {
+    excluded = new Set((sourceIndex.definitions.get(word) ?? []).map((d) => `${d.file}:${d.line}`));
+  }
+  return occs
+    .filter((o) => !excluded?.has(`${o.file}:${o.line}`))
+    .map((o) => ({
+      uri: URI.file(o.file).toString(),
+      range: {
+        start: { line: o.line - 1, character: o.col },
+        end: { line: o.line - 1, character: o.col + word.length },
+      },
+    }));
+});
+
+function showInOutline(sym: IndexSymbol): boolean {
+  if (sym.kind === "member") return false;
+  if (sym.kind === "variable") return sym.depth === 0 && !sym.inFunction;
+  return true;
+}
+
+function toDocumentSymbol(sym: IndexSymbol): DocumentSymbol {
+  const kind =
+    sym.kind === "function"
+      ? SymbolKind.Function
+      : sym.kind === "define"
+        ? SymbolKind.Constant
+        : sym.kind === "enum"
+          ? SymbolKind.Enum
+          : sym.kind === "member"
+            ? SymbolKind.EnumMember
+            : SymbolKind.Variable;
+  const startLine = sym.line - 1;
+  const endLine = Math.max(startLine, sym.endLine - 1);
+  const out: DocumentSymbol = {
+    name: sym.name,
+    kind,
+    range: { start: { line: startLine, character: 0 }, end: { line: endLine, character: 0 } },
+    selectionRange: {
+      start: { line: startLine, character: sym.col },
+      end: { line: startLine, character: sym.col + sym.name.length },
+    },
+  };
+  if (sym.members && sym.members.length > 0) out.children = sym.members.map(toDocumentSymbol);
+  return out;
+}
+
+connection.onDocumentSymbol((params): DocumentSymbol[] => {
+  if (!sourceIndex) return [];
+  const file = URI.parse(params.textDocument.uri).fsPath;
+  const defs = sourceIndex.byFile.get(file);
+  if (!defs) return [];
+  return defs.filter(showInOutline).map(toDocumentSymbol);
 });
 
 documents.listen(connection);
