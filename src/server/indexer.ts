@@ -148,6 +148,14 @@ async function collectFiles(dir: string, out: string[]): Promise<void> {
   }
 }
 
+/** Absolute paths of every *.pwn/*.inc under root, sorted. */
+export async function collectSourceFiles(root: string): Promise<string[]> {
+  const out: string[] = [];
+  await collectFiles(root, out);
+  out.sort();
+  return out;
+}
+
 function lineStarts(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i++) {
@@ -453,9 +461,7 @@ function indexFile(
 }
 
 export async function buildIndex(root: string): Promise<SourceIndex> {
-  const files: string[] = [];
-  await collectFiles(root, files);
-  files.sort();
+  const files = await collectSourceFiles(root);
   const texts = await Promise.all(
     files.map((f) => readFile(f, "utf8").catch(() => undefined as string | undefined))
   );

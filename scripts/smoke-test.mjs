@@ -255,6 +255,19 @@ await withSession("good", async (client, fixture) => {
     `documentSymbol outline has OnGameModeInit (${symList.map((s) => s.name).join(", ")})`,
     ""
   );
+  const le = (a, b) => a.line < b.line || (a.line === b.line && a.character <= b.character);
+  const flat = [];
+  const flatten = (s) => {
+    flat.push(s);
+    (s.children ?? []).forEach(flatten);
+  };
+  symList.forEach(flatten);
+  const contained = (s) => le(s.range.start, s.selectionRange.start) && le(s.selectionRange.end, s.range.end);
+  check(
+    flat.length > 0 && flat.every(contained),
+    `all ${flat.length} documentSymbol selectionRanges inside ranges`,
+    JSON.stringify(flat.filter((s) => !contained(s)))
+  );
 
   const totalLine = text.split("\n").findIndex((l) => l.includes("new total"));
   const totalChar = text.split("\n")[totalLine].indexOf("total");

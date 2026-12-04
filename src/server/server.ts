@@ -33,10 +33,10 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
 import { readdir } from "node:fs/promises";
-import { join, extname, basename, resolve } from "node:path";
-import { runPawncc, PawnccIssue } from "./compiler";
+import { join, extname, basename, resolve, relative } from "node:path";
+import { runPawncc, PawnccIssue, sweepStaleSymbolDirs } from "./compiler";
 import { parsePawndoc, discardSymbols, SymbolIndex, FunctionSymbol } from "./pawndoc";
-import { buildIndex, SourceIndex, IndexSymbol } from "./indexer";
+import { buildIndex, collectSourceFiles, SourceIndex, IndexSymbol } from "./indexer";
 
 interface PawnccSettings {
   executable: string;
@@ -68,6 +68,7 @@ let sourceIndex: SourceIndex | undefined;
 let validateTimer: NodeJS.Timeout | undefined;
 let running = false;
 let queued = false;
+let lastCompileErrorToast = 0;
 /** uri -> diagnostics from the last publish, so stale files can be cleared. */
 const lastPublished = new Map<string, Diagnostic[]>();
 
@@ -103,9 +104,15 @@ connection.onDidChangeConfiguration((change) => {
 async function detectMainScript(): Promise<string | undefined> {
   if (settings.mainScript) return settings.mainScript;
   try {
-    const entries = await readdir(workspaceRoot);
-    const pwn = entries.filter((e) => extname(e).toLowerCase() === ".pwn").sort();
-    return pwn[0];
+    const files = await collectSourceFiles(workspaceRoot);
+    const pwns = files.filter((f) => extname(f).toLowerCase() === ".pwn");
+    if (pwns.length === 0) return undefined;
+    pwns.sort((a, b) => {
+      const da = relative(workspaceRoot, a).split("/").length;
+      const db = relative(workspaceRoot, b).split("/").length;
+      return da - db || a.localeCompare(b);
+    });
+    return relative(workspaceRoot, pwns[0]);
   } catch {
     return undefined;
   }
@@ -168,6 +175,7 @@ async function validate(trigger: string): Promise<void> {
       connection.console.log(`[pawncc-lsp] no .pwn found in ${workspaceRoot}; skipping (${trigger})`);
       return;
     }
+    connection.console.log(`[pawncc-lsp] compiling ${mainScript} (${trigger})`);
     const includePaths = await detectIncludePaths();
     const result = await runPawncc({
       executable: settings.executable,
@@ -221,6 +229,13 @@ async function validate(trigger: string): Promise<void> {
     }
   } catch (err) {
     connection.console.error(`[pawncc-lsp] validate failed: ${String(err)}`);
+    const now = Date.now();
+    if (now - lastCompileErrorToast > 60_000) {
+      lastCompileErrorToast = now;
+      void connection.window.showErrorMessage(
+        `pawncc-lsp: compile failed — ${String(err)}. Check pawncc.executable, pawncc.env and pawncc.includePaths.`
+      );
+    }
   } finally {
     running = false;
     if (queued) {
@@ -407,10 +422,16 @@ function toDocumentSymbol(sym: IndexSymbol): DocumentSymbol {
             : SymbolKind.Variable;
   const startLine = sym.line - 1;
   const endLine = Math.max(startLine, sym.endLine - 1);
+  const singleLine = endLine === startLine;
   const out: DocumentSymbol = {
     name: sym.name,
     kind,
-    range: { start: { line: startLine, character: 0 }, end: { line: endLine, character: 0 } },
+    range: {
+      start: { line: startLine, character: 0 },
+      end: singleLine
+        ? { line: startLine, character: sym.col + sym.name.length }
+        : { line: endLine, character: 0 },
+    },
     selectionRange: {
       start: { line: startLine, character: sym.col },
       end: { line: startLine, character: sym.col + sym.name.length },
@@ -582,4 +603,5 @@ connection.onDocumentColor((params): ColorInformation[] => {
 });
 
 documents.listen(connection);
+void sweepStaleSymbolDirs();
 connection.listen();

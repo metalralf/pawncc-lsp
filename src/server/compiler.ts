@@ -9,7 +9,7 @@
  * Lines are 1-based. Paths are relative to the compile cwd unless absolute.
  */
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, isAbsolute, dirname } from "node:path";
 
@@ -91,6 +91,11 @@ export async function runPawncc(opts: PawnccRunOptions): Promise<PawnccRunResult
     child.stderr.on("data", (d) => (out += d));
     child.on("error", reject);
     child.on("close", () => resolvePromise(out));
+  }).catch(async (err: unknown) => {
+    if (symbolsPath) {
+      await rm(dirname(symbolsPath), { recursive: true, force: true }).catch(() => {});
+    }
+    throw err;
   });
 
   let symbols: string | undefined;
@@ -111,4 +116,28 @@ export async function runPawncc(opts: PawnccRunOptions): Promise<PawnccRunResult
     elapsedMs: Date.now() - started,
     raw,
   };
+}
+
+/**
+ * Remove pawncc-lsp temp dirs left behind when a compile was interrupted
+ * (extension host killed mid-run by a reload/reinstall).
+ */
+export async function sweepStaleSymbolDirs(maxAgeMs = 3600_000): Promise<void> {
+  try {
+    const entries = await readdir(tmpdir());
+    const cutoff = Date.now() - maxAgeMs;
+    for (const name of entries) {
+      if (!name.startsWith("pawncc-lsp-")) continue;
+      try {
+        const st = await stat(join(tmpdir(), name));
+        if (st.isDirectory() && st.mtimeMs < cutoff) {
+          await rm(join(tmpdir(), name), { recursive: true, force: true });
+        }
+      } catch {
+        /* raced with another process */
+      }
+    }
+  } catch {
+    /* tmpdir unreadable — nothing to do */
+  }
 }
