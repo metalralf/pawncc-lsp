@@ -1,4 +1,7 @@
+#include "../good/helper.inc"
+
 public OnGameModeInit()
 {
-	return TotallyUndefinedFunction(123);
+	new total = Addd(1, 2);
+	return TotallyUndefinedFunction(total);
 }

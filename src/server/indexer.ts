@@ -50,6 +50,10 @@ export interface Occurrence {
   line: number;
   /** 0-based column of the name. */
   col: number;
+  /** True when the next code character after the name is "(". */
+  isCall: boolean;
+  /** Name of the function span containing the occurrence, if any. */
+  enclosing?: string;
 }
 
 export interface SourceIndex {
@@ -381,7 +385,7 @@ function indexFile(
 
   const spans = raws
     .filter((r) => r.kind === "function" && r.spanEnd !== undefined)
-    .map((r) => ({ start: r.pos, end: r.spanEnd as number }));
+    .map((r) => ({ start: r.pos, end: r.spanEnd as number, name: r.name }));
   for (const r of raws) {
     r.inFunction = spans.some((s) => s.start <= r.pos && r.pos <= s.end);
   }
@@ -433,7 +437,16 @@ function indexFile(
     const arr = occ.get(name);
     const last = arr === undefined ? undefined : arr[arr.length - 1];
     if (last && last.file === file && last.line === line) continue;
-    const entry: Occurrence = { file, line, col: m.index - starts[line - 1] };
+    let k = m.index + name.length;
+    while (k < cleaned.length && /\s/.test(cleaned[k])) k++;
+    const span = spans.find((s) => s.start <= m.index && m.index <= s.end);
+    const entry: Occurrence = {
+      file,
+      line,
+      col: m.index - starts[line - 1],
+      isCall: cleaned[k] === "(",
+      enclosing: span?.name,
+    };
     if (arr) arr.push(entry);
     else occ.set(name, [entry]);
   }

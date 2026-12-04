@@ -29,5 +29,19 @@
       "start": "^\\s*//#region",
       "end": "^\\s*//#endregion"
     }
-  }
+  },
+  "onEnterRules": [
+    {
+      "beforeText": "^\\s*\\/\\*\\*(?!\\/)",
+      "action": { "indentAction": "none", "appendText": " * " }
+    },
+    {
+      "beforeText": "^\\s*\\*[^*\\/].*$",
+      "action": { "indentAction": "none", "appendText": " * " }
+    },
+    {
+      "beforeText": "^\\s*\\*$",
+      "action": { "indentAction": "none", "appendText": " * " }
+    }
+  ]
 }

@@ -14,6 +14,8 @@ truth:
 | **Hover** (exact signatures, param names/types, referrers) | same dump |
 | **goto-def / find-references / file outline** | the line indexer: comment/string-aware spans over every workspace `.pwn`/`.inc` |
 | **Signature help** while typing `f(` | the `-r` dump, with active-parameter tracking |
+| **Quick fixes** | anchored on pawncc diagnostics: did-you-mean swap, unused-variable removal, missing `forward` |
+| **Incoming call hierarchy / color decorations** | occurrence index; `0xRRGGBBAA` + `{RRGGBB}` literals |
 | **Snippets** | curated SA-MP/open.mp set (`snippets/pawn.json`) |
 | **Syntax highlighting** | bundled TextMate grammar (`syntaxes/Pawn.tmLanguage`) |
 
@@ -36,8 +38,9 @@ market wires `pawncc` itself into an LSP (verified inventory:
   on the reference gamemode, with signatures, params, referrers).
 - ✅ Tier 2b — goto-definition, find-references (occurrence-based; comments
   and strings excluded), documentSymbol outline.
-- ✅ Editor extras ported from competitor extensions — signature help,
-  snippets, `/** */` auto-close + region folding, `.p`/`.pawn` file claims.
+- ✅ Editor extras ported from competitor extensions (design study, our own
+  code): signature help, quick fixes, incoming call hierarchy, document
+  colors, doc-comment continuation on Enter, 24 snippets, `.p`/`.pawn` claims.
 - ✅ Packaging — `vsce package` → `pawncc-lsp-0.0.1.vsix` (701 KB); Marketplace
   publishing pending (language-id conflict decision + publisher account).
 - ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.

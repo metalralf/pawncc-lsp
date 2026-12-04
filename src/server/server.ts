@@ -24,6 +24,11 @@ import {
   Location,
   DocumentSymbol,
   SymbolKind,
+  CodeAction,
+  CodeActionKind,
+  CallHierarchyItem,
+  CallHierarchyIncomingCall,
+  ColorInformation,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
@@ -83,6 +88,9 @@ connection.onInitialize((params: InitializeParams) => {
       definitionProvider: true,
       referencesProvider: true,
       documentSymbolProvider: true,
+      codeActionProvider: true,
+      callHierarchyProvider: true,
+      documentColorProvider: true,
     },
   };
 });
@@ -418,6 +426,159 @@ connection.onDocumentSymbol((params): DocumentSymbol[] => {
   const defs = sourceIndex.byFile.get(file);
   if (!defs) return [];
   return defs.filter(showInOutline).map(toDocumentSymbol);
+});
+
+/* ---------------- Quick fixes (anchored on pawncc diagnostics) ---------------- */
+
+connection.onCodeAction((params): CodeAction[] => {
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return [];
+  const lines = doc.getText().split(/\r?\n/);
+  const uri = params.textDocument.uri;
+  const actions: CodeAction[] = [];
+  const lineEdit = (title: string, diag: Diagnostic, line: number, start: number, end: number, newText: string): void => {
+    actions.push({
+      title,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [diag],
+      edit: {
+        changes: {
+          [uri]: [
+            {
+              range: { start: { line, character: start }, end: { line, character: end } },
+              newText,
+            },
+          ],
+        },
+      },
+    });
+  };
+  for (const diag of params.context.diagnostics) {
+    const code = typeof diag.code === "string" ? diag.code : "";
+    const line = diag.range.start.line;
+    const text = lines[line] ?? "";
+    if (code === "017") {
+      const m = /undefined symbol "([^"]+)"; did you mean "([^"]+)"\?/.exec(diag.message);
+      if (m) {
+        const idx = text.indexOf(m[1]);
+        if (idx >= 0) lineEdit(`Replace with "${m[2]}"`, diag, line, idx, idx + m[1].length, m[2]);
+      }
+    } else if (code === "203" || code === "204") {
+      const m = /: "([^"]+)"\s*$/.exec(diag.message);
+      if (m) {
+        const name = m[1];
+        const decl = new RegExp(`^\\s*new\\s+${name}\\b(?:\\s*\\[[^\\]]*\\])?\\s*(?:=\\s*[^,;]*)?;\\s*$`);
+        if (decl.test(text)) {
+          const end = line + 1 < lines.length ? { line: line + 1, character: 0 } : { line, character: text.length };
+          actions.push({
+            title: `Remove unused variable "${name}"`,
+            kind: CodeActionKind.QuickFix,
+            diagnostics: [diag],
+            edit: {
+              changes: {
+                [uri]: [{ range: { start: { line, character: 0 }, end }, newText: "" }],
+              },
+            },
+          });
+        }
+      }
+    } else if (code === "235") {
+      const m = /symbol "([^"]+)"/.exec(diag.message);
+      if (m) {
+        const name = m[1];
+        const pm = new RegExp(`^\\s*public\\s+${name}\\s*\\(([^)]*)\\)`).exec(text);
+        if (pm && !pm[1].includes("=")) {
+          const indent = (text.match(/^\s*/) ?? [""])[0];
+          const paramList = pm[1].trim();
+          lineEdit(`Add forward declaration for "${name}"`, diag, line, 0, 0, `${indent}forward ${name}(${paramList});\n`);
+        }
+      }
+    }
+  }
+  return actions;
+});
+
+/* ---------------- Call hierarchy (incoming calls only) ---------------- */
+
+function toCallHierarchyItem(d: IndexSymbol): CallHierarchyItem {
+  return {
+    name: d.name,
+    kind: SymbolKind.Function,
+    uri: URI.file(d.file).toString(),
+    range: { start: { line: d.line - 1, character: 0 }, end: { line: d.endLine - 1, character: 0 } },
+    selectionRange: {
+      start: { line: d.line - 1, character: d.col },
+      end: { line: d.line - 1, character: d.col + d.name.length },
+    },
+  };
+}
+
+connection.languages.callHierarchy.onPrepare((params): CallHierarchyItem[] | null => {
+  if (!sourceIndex) return null;
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return null;
+  const word = wordAt(doc, params.position);
+  if (!word) return null;
+  const defs = (sourceIndex.definitions.get(word) ?? []).filter((d) => d.kind === "function");
+  return defs.length > 0 ? defs.map(toCallHierarchyItem) : null;
+});
+
+connection.languages.callHierarchy.onIncomingCalls((params): CallHierarchyIncomingCall[] => {
+  if (!sourceIndex) return [];
+  const target = params.item.name;
+  const defs = (sourceIndex.definitions.get(target) ?? []).filter((d) => d.kind === "function");
+  if (defs.length !== 1) return [];
+  const occs = sourceIndex.occurrences.get(target) ?? [];
+  const groups = new Map<string, { def: IndexSymbol; ranges: Range[] }>();
+  for (const o of occs) {
+    if (!o.isCall || !o.enclosing || o.enclosing === target) continue;
+    const key = `${o.file}\u0000${o.enclosing}`;
+    let group = groups.get(key);
+    if (!group) {
+      const caller = (sourceIndex.definitions.get(o.enclosing) ?? []).find(
+        (d) => d.kind === "function" && d.file === o.file && d.line <= o.line && d.endLine >= o.line
+      );
+      if (!caller) continue;
+      group = { def: caller, ranges: [] };
+      groups.set(key, group);
+    }
+    group.ranges.push({
+      start: { line: o.line - 1, character: o.col },
+      end: { line: o.line - 1, character: o.col + target.length },
+    });
+  }
+  return [...groups.values()].map((g) => ({ from: toCallHierarchyItem(g.def), fromRanges: g.ranges }));
+});
+
+/* ---------------- Document colors (0xRRGGBBAA / {RRGGBB} literals) ---------------- */
+
+connection.onDocumentColor((params): ColorInformation[] => {
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return [];
+  const out: ColorInformation[] = [];
+  const lines = doc.getText().split(/\r?\n/);
+  const push = (line: number, at: number, len: number, hex: string, alpha: number): void => {
+    const body = hex.length === 8 ? hex.slice(2) : hex;
+    out.push({
+      range: { start: { line, character: at }, end: { line, character: at + len } },
+      color: {
+        red: parseInt(body.slice(0, 2), 16) / 255,
+        green: parseInt(body.slice(2, 4), 16) / 255,
+        blue: parseInt(body.slice(4, 6), 16) / 255,
+        alpha,
+      },
+    });
+  };
+  for (let line = 0; line < lines.length; line++) {
+    const text = lines[line];
+    for (const m of text.matchAll(/\{([0-9A-Fa-f]{6})\}/g)) {
+      push(line, m.index ?? 0, m[0].length, m[1], 1);
+    }
+    for (const m of text.matchAll(/0x([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})(?![0-9A-Fa-f])/g)) {
+      push(line, m.index ?? 0, m[0].length, m[1], m[1].length === 8 ? parseInt(m[1].slice(0, 2), 16) / 255 : 1);
+    }
+  }
+  return out;
 });
 
 documents.listen(connection);

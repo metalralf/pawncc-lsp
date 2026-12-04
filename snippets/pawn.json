@@ -129,5 +129,36 @@
     "prefix": "region",
     "body": ["//#region ${1:name}", "$0", "//#endregion"],
     "description": "Collapsible region markers (folding supported)"
+  },
+  "Guarded define": {
+    "prefix": "def",
+    "body": ["#if !defined ${1:NAME}", "\t#define ${1:NAME} ${2:value}", "#endif"],
+    "description": "#define wrapped in an include-guard style check"
+  },
+  "Include guard": {
+    "prefix": "incguard",
+    "body": [
+      "#if defined _${1:FILE}_INC",
+      "\t#endinput",
+      "#endif",
+      "#define _${1:FILE}_INC",
+      "$0"
+    ],
+    "description": "Header include guard"
+  },
+  "Hook callback (YSI y_hooks)": {
+    "prefix": "hook",
+    "body": ["hook ${1:OnPlayerConnect}(playerid)", "{", "\t$0", "\treturn 1;", "}"],
+    "description": "y_hooks style hooked callback"
+  },
+  "Foreach loop (YSI)": {
+    "prefix": "foreach",
+    "body": ["foreach (new ${1:i} in ${2:Player})", "{", "\t$0", "}"],
+    "description": "y_iterate foreach over an iterator"
+  },
+  "Timer task (y_timers)": {
+    "prefix": "task",
+    "body": ["task ${1:UpdateTask}[${2:60000}]()", "{", "\t$0", "}"],
+    "description": "y_timers repeating task"
   }
 }

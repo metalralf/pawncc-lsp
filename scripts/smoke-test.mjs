@@ -144,6 +144,30 @@ await withSession("broken", async (client, fixture) => {
   const err = diags.diagnostics.find((d) => /undefined symbol/i.test(d.message));
   check(!!err, "undefined-symbol error reported", JSON.stringify(diags.diagnostics));
   check(diags.diagnostics.every((d) => d.source === "pawncc"), "all diagnostics tagged source=pawncc");
+
+  const swap = await client.request("textDocument/codeAction", {
+    textDocument: { uri: fileUri(main) },
+    range: { start: { line: 4, character: 0 }, end: { line: 4, character: 0 } },
+    context: { diagnostics: diags.diagnostics },
+  });
+  const swapList = Array.isArray(swap) ? swap : [];
+  check(
+    swapList.some((a) => a.title === 'Replace with "Add"'),
+    `did-you-mean quick fix offered (${swapList.map((a) => a.title).join(" | ")})`,
+    JSON.stringify(swapList)
+  );
+
+  const fwd = await client.request("textDocument/codeAction", {
+    textDocument: { uri: fileUri(main) },
+    range: { start: { line: 2, character: 0 }, end: { line: 2, character: 0 } },
+    context: { diagnostics: diags.diagnostics },
+  });
+  const fwdList = Array.isArray(fwd) ? fwd : [];
+  check(
+    fwdList.some((a) => a.title === 'Add forward declaration for "OnGameModeInit"'),
+    `add-forward quick fix offered (${fwdList.map((a) => a.title).join(" | ")})`,
+    JSON.stringify(fwdList)
+  );
 });
 
 /* ---------- 2. good fixture: completion + hover ---------- */
@@ -158,7 +182,7 @@ await withSession("good", async (client, fixture) => {
   });
   // The server publishes diagnostics for open docs after each compile — that
   // is our signal that the symbol index is built.
-  await client.waitForDiagnostics(fileUri(main));
+  const gdiags = await client.waitForDiagnostics(fileUri(main));
 
   const line = text.split("\n").findIndex((l) => l.includes("= Add("));
   const character = text.split("\n")[line].indexOf("Add");
@@ -213,9 +237,10 @@ await withSession("good", async (client, fixture) => {
     context: { includeDeclaration: true },
   });
   const refList = Array.isArray(refRes) ? refRes : [];
+  const addCallLine = text.split("\n").findIndex((l) => l.includes("= Add("));
   check(
     refList.some((r) => r.uri.endsWith("helper.inc") && r.range.start.line === 0) &&
-      refList.some((r) => r.uri === fileUri(main) && r.range.start.line === 4) &&
+      refList.some((r) => r.uri === fileUri(main) && r.range.start.line === addCallLine) &&
       refList.length >= 2,
     `references cover definition + call site (${refList.length} total)`,
     JSON.stringify(refList)
@@ -259,6 +284,29 @@ await withSession("good", async (client, fixture) => {
     paramList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === 0),
     "definition of param b -> helper.inc",
     JSON.stringify(paramList)
+  );
+
+  const rmLine = text.split("\n").findIndex((l) => l.includes("unusedTint"));
+  const rm = await client.request("textDocument/codeAction", {
+    textDocument: { uri: fileUri(main) },
+    range: { start: { line: rmLine, character: 0 }, end: { line: rmLine, character: 0 } },
+    context: { diagnostics: gdiags.diagnostics },
+  });
+  const rmList = Array.isArray(rm) ? rm : [];
+  check(
+    rmList.some((a) => a.title === 'Remove unused variable "unusedTint"'),
+    `unused-variable quick fix offered (${rmList.map((a) => a.title).join(" | ")})`,
+    JSON.stringify(rmList)
+  );
+
+  const colors = await client.request("textDocument/documentColor", {
+    textDocument: { uri: fileUri(main) },
+  });
+  const colorList = Array.isArray(colors) ? colors : [];
+  check(
+    colorList.length >= 1 && colorList[0].color.red > 0.99 && colorList[0].color.alpha === 1,
+    `document color {FFFFFF} found (${colorList.length})`,
+    JSON.stringify(colorList)
   );
 });
 
@@ -338,6 +386,8 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
     const fpIdx = text.search(/\bFreezePlayer\b/);
     let fpOk = false;
     let fpWhy = "anchor missing in main";
+    let callerGroups = -1;
+    let chName = "";
     if (fpIdx >= 0) {
       const fpLine = text.slice(0, fpIdx).split("\n").length - 1;
       const fpChar = fpIdx - (text.lastIndexOf("\n", fpIdx) + 1);
@@ -355,8 +405,24 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
       );
       fpOk = list.length >= 4 && files.size >= 3 && !commentLeak;
       fpWhy = `${list.length} site(s) in ${files.size} file(s), comment occurrence leaked: ${commentLeak}`;
+
+      const prep = await client.request("textDocument/prepareCallHierarchy", {
+        textDocument: { uri: fileUri(main) },
+        position: { line: fpLine, character: fpChar },
+      });
+      const items = Array.isArray(prep) ? prep : [];
+      chName = items.length > 0 ? items[0].name : "";
+      if (items.length > 0) {
+        const inc = await client.request("callHierarchy/incomingCalls", { item: items[0] });
+        callerGroups = (Array.isArray(inc) ? inc : []).length;
+      }
     }
     check(fpOk, "references of FreezePlayer span files, comments excluded", fpWhy);
+    check(
+      chName === "FreezePlayer" && callerGroups >= 2,
+      `call hierarchy: ${chName} prepared, ${callerGroups} caller group(s)`,
+      ""
+    );
   } finally {
     client.kill();
   }
