@@ -42,6 +42,13 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "grammars": [
+      {
+        "language": "pawn",
+        "scopeName": "source.pawn",
+        "path": "./syntaxes/Pawn.tmLanguage"
+      }
+    ],
     "configuration": {
       "title": "pawncc-lsp",
       "properties": {

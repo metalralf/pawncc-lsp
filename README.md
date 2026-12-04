@@ -13,6 +13,7 @@ truth:
 | **Completion** (2,100+ functions, constants, enums) | the compiler's `-r` pawndoc cross-reference dump |
 | **Hover** (exact signatures, param names/types, referrers) | same dump |
 | **goto-def / find-references / file outline** | the line indexer: comment/string-aware spans over every workspace `.pwn`/`.inc` |
+| **Syntax highlighting** | bundled TextMate grammar (`syntaxes/Pawn.tmLanguage`) |
 
 ## Why
 
@@ -74,4 +75,8 @@ compiler output formats, and known parser quirks.
 
 ## License
 
-MIT
+MIT. The bundled syntax-highlighting grammar comes from
+[openmultiplayer/vscode-pawn](https://github.com/openmultiplayer/vscode-pawn)
+(MIT, Indian Ocean Roleplay 2019), itself derived from Eldar Abusalimov's
+SublimeCImproved / the original TextMate C grammar — the full attribution
+travels inside `syntaxes/Pawn.tmLanguage`.
