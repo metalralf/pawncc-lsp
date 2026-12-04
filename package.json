@@ -1,0 +1,109 @@
+{
+  "name": "pawncc-lsp",
+  "displayName": "pawncc-lsp \u2014 compiler-accurate Pawn language server",
+  "description": "LSP for SA-MP/open.mp Pawn backed by the real pawncc compiler: ground-truth diagnostics on save, completion and hover from the compiler's -r symbol/doc dump.",
+  "version": "0.0.1",
+  "publisher": "metalralf",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "pawn",
+    "samp",
+    "open.mp",
+    "lsp",
+    "language-server"
+  ],
+  "activationEvents": [
+    "onLanguage:pawn"
+  ],
+  "main": "./out/client/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "pawn",
+        "aliases": [
+          "Pawn",
+          "pawn"
+        ],
+        "extensions": [
+          ".pwn",
+          ".inc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "configuration": {
+      "title": "pawncc-lsp",
+      "properties": {
+        "pawncc.executable": {
+          "type": "string",
+          "default": "pawncc",
+          "description": "Path to the pawncc compiler binary."
+        },
+        "pawncc.mainScript": {
+          "type": "string",
+          "default": "",
+          "description": "Main .pwn file to compile. Empty = auto-detect the first *.pwn in the workspace root."
+        },
+        "pawncc.includePaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Include paths (-i). Empty = auto-detect openmp-include/, includes/ and qawno/include/ in the workspace."
+        },
+        "pawncc.flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra pawncc flags (e.g. [\"-;+\"] to match a project's build). Diagnostics severity is parsed from output, so do NOT pass -E here."
+        },
+        "pawncc.env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Extra environment variables for the compiler process (e.g. {\"LD_LIBRARY_PATH\": \"/path/to/pawnc\"} when pawncc needs a bundled libpawnc.so)."
+        },
+        "pawncc.debounceMs": {
+          "type": "number",
+          "default": 1500,
+          "description": "Debounce for re-compiling while typing (ms). 0 = only compile on open and save."
+        },
+        "pawncc.symbols": {
+          "type": "boolean",
+          "default": true,
+          "description": "Generate the -r symbol/documentation dump for completion and hover (adds ~0s; same compile pass)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -w -p ./",
+    "smoke": "node scripts/smoke-test.mjs",
+    "vscode:prepublish": "npm run compile"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.0",
+    "vscode-languageclient": "^9.0.1",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12",
+    "vscode-uri": "^3.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.6.0"
+  }
+}
