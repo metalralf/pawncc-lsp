@@ -83,12 +83,14 @@ compiler output formats, and known parser quirks.
 ## License
 
 Code in this repository is licensed under
-**[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/)**: free
-to use for any purpose (including commercially) with attribution, but
-**modified versions may not be distributed** (private patches for your own
-use are yours to keep). Copyright stays solely with the author, and — as
-Section 6(c) of the license itself allows — **future versions of this
-project may be released under different terms**; this is not a one-way door.
+**[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)**:
+free to use for personal and non-commercial purposes with attribution, but
+**no monetization and no distribution of modified versions** — you may not
+sell it, repackage it, offer it as a paid service, or include it in a
+commercial product (private patches for your own use are yours to keep).
+Copyright stays solely with the author, and — as Section 6(c) of the
+license itself allows — **future versions of this project may be released
+under different terms**; this is not a one-way door.
 
 Third-party exception: the bundled syntax-highlighting grammar
 (`syntaxes/Pawn.tmLanguage`) comes from
