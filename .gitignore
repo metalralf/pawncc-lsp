@@ -4,3 +4,5 @@ out/
 *.log
 /tmp/
 *.amx
+AGENTS.md
+docs/

@@ -1,4 +1,5 @@
 .crush/**
+.github/**
 .vscode/**
 .git/**
 .gitignore

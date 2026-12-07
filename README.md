@@ -28,8 +28,7 @@ Every high-install Pawn extension is highlight-only, and even the official
 only via a build task) and computes symbols with line-regexes that diverge from
 what actually compiles — fatal in macro-heavy code (YSI, ALS hooks, project
 macros). This server compiles your code instead of guessing. Nothing on the
-market wires `pawncc` itself into an LSP (verified inventory:
-[docs/RESEARCH.md](docs/RESEARCH.md)).
+market wires `pawncc` itself into an LSP.
 
 ## Status (1.0.0, unpublished)
 
@@ -79,8 +78,8 @@ Development Host) — the server runs from `out/server/server.js`.
 
 ## Architecture
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow, the
-compiler output formats, and known parser quirks.
+Data flow, compiler output formats and parser quirks are documented in the
+module headers under `src/server/` (start with `server.ts`).
 
 ## License
 

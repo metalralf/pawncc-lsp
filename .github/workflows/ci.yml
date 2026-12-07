@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Fetch pawncc (open.mp compiler 3.10.11)
+        run: |
+          curl -fsSL -o pawnc.tar.gz \
+            https://github.com/openmultiplayer/compiler/releases/download/v3.10.11/pawnc-3.10.11-linux.tar.gz
+          echo "13977433acb1dfb23e3ec6354f622115d5073e97aced9395058a9db59d2564c2  pawnc.tar.gz" | sha256sum -c -
+          tar xzf pawnc.tar.gz
+
+      - name: Smoke test
+        run: npm run smoke
+        env:
+          PAWNCC_BIN: ${{ github.workspace }}/pawnc-3.10.11-linux/bin/pawncc
+          PAWNCC_LIBDIR: ${{ github.workspace }}/pawnc-3.10.11-linux/lib
+
+      - name: Package VSIX
+        run: npx --yes @vscode/vsce@3 package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawncc-lsp-vsix
+          path: "*.vsix"
