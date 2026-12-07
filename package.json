@@ -1,8 +1,8 @@
 {
   "name": "pawncc-lsp",
-  "displayName": "pawncc-lsp \u2014 compiler-accurate Pawn language server",
+  "displayName": "pawncc-lsp — compiler-accurate Pawn language server",
   "description": "LSP for SA-MP/open.mp Pawn backed by the real pawncc compiler: ground-truth diagnostics on save, completion and hover from the compiler's -r symbol/doc dump.",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "publisher": "metalralf",
   "license": "MIT",
   "repository": {

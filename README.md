@@ -29,7 +29,7 @@ macros). This server compiles your code instead of guessing. Nothing on the
 market wires `pawncc` itself into an LSP (verified inventory:
 [docs/RESEARCH.md](docs/RESEARCH.md)).
 
-## Status (0.0.1, unpublished)
+## Status (1.0.0, unpublished)
 
 - ✅ Tier 1 — diagnostics: broken fixtures get red squiggles from real
   `pawncc` output (`file(line) : error NNN: …`), attributed per file,
@@ -42,7 +42,7 @@ market wires `pawncc` itself into an LSP (verified inventory:
 - ✅ Editor extras ported from competitor extensions (design study, our own
   code): signature help, quick fixes, incoming call hierarchy, document
   colors, doc-comment continuation on Enter, 24 snippets, `.p`/`.pawn` claims.
-- ✅ Packaging — `vsce package` → `pawncc-lsp-0.0.1.vsix` (701 KB); Marketplace
+- ✅ Packaging — `vsce package` → `pawncc-lsp-1.0.0.vsix`; Marketplace
   publishing pending (language-id conflict decision + publisher account).
 - ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.
 
