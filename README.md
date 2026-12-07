@@ -65,7 +65,7 @@ Development Host) — the server runs from `out/server/server.js`.
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `pawncc.executable` | `pawncc` | compiler binary |
+| `pawncc.executable` | `pawncc` | compiler binary; at the default it auto-detects vendored `tools/pawnc/`, `pawnc/bin/`, `pawnc/pawncc` in the workspace, then falls back to PATH (a missing compiler gets a toast with the download link) |
 | `pawncc.mainScript` | auto: first `*.pwn` in workspace root | what gets compiled (the whole include tree is analyzed) |
 | `pawncc.includePaths` | auto: `openmp-include/`, `includes/`, `qawno/include/` | `-i` paths |
 | `pawncc.flags` | `[]` | extra flags (e.g. `["-;+"]` to match your build; **never** `-E`) |

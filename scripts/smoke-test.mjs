@@ -6,6 +6,7 @@
  *      definition (cross-file, local var, param), references, documentSymbol
  *   3. real repo      -> index scale, signature round-trip, tier 2b
  *      definition of a native + multi-file references with comments excluded
+ *   4. bogus pawncc   -> error toast names the download source
  *
  * Usage: npm run smoke   (after `npm run compile`)
  * Compiler: $PAWNCC_BIN (+ $PAWNCC_LIBDIR as LD_LIBRARY_PATH), else the
@@ -34,6 +35,7 @@ function createClient(serverScript) {
   let buffer = Buffer.alloc(0);
   const pending = new Map();
   const notifications = [];
+  const messages = [];
  const notifWaiters = [];
   let nextId = 1;
 
@@ -62,7 +64,9 @@ function createClient(serverScript) {
 
   function handleMessage(msg) {
     if (msg.id !== undefined && msg.method !== undefined) {
-      // server -> client request: answer null so nothing hangs
+      // server -> client request: answer null so nothing hangs, but remember
+      // actionable messages so tests can assert on them
+      if (msg.method === "window/showMessageRequest") messages.push(msg.params);
       send({ jsonrpc: "2.0", id: msg.id, result: null });
       return;
     }
@@ -82,6 +86,7 @@ function createClient(serverScript) {
   }
 
   return {
+    messages,
     request(method, params) {
       const id = nextId++;
       return new Promise((res, rej) => {
@@ -107,7 +112,7 @@ function createClient(serverScript) {
 
 function fileUri(p) { return `file://${p}`; }
 
-async function withSession(fixtureName, fn) {
+async function withSession(fixtureName, fn, executableOverride) {
   const fixture = join(here, "fixtures", fixtureName);
   const client = createClient(join(root, "out", "server", "server.js"));
   try {
@@ -116,7 +121,7 @@ async function withSession(fixtureName, fn) {
       rootUri: fileUri(fixture),
       capabilities: {},
       initializationOptions: {
-        pawncc: { executable: pawncc, mainScript: "main.pwn", includePaths: ["."], flags: [], symbols: true, env: libdir ? { LD_LIBRARY_PATH: libdir } : {} },
+        pawncc: { executable: executableOverride ?? pawncc, mainScript: "main.pwn", includePaths: ["."], flags: [], symbols: true, env: libdir ? { LD_LIBRARY_PATH: libdir } : {} },
       },
     });
     client.notify("initialized", {});
@@ -441,6 +446,28 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
 } else {
   console.log("[3] skipped (True Life RPG repo not found)");
 }
+
+/* ---------- 4. missing compiler: guidance toast ---------- */
+console.log("[4] missing-compiler guidance");
+await withSession(
+  "good",
+  async (client, fixture) => {
+    const main = join(fixture, "main.pwn");
+    client.notify("textDocument/didOpen", {
+      textDocument: { uri: fileUri(main), languageId: "pawn", version: 1, text: (await import("node:fs")).readFileSync(main, "utf8") },
+    });
+    const want = () =>
+      client.messages.some(
+        (m) =>
+          /openmultiplayer\/compiler\/releases/.test(m.message ?? "") &&
+          (m.actions ?? []).some((a) => a.title === "Where to get pawncc")
+      );
+    const deadline = Date.now() + 10000;
+    while (!want() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    check(want(), "missing-pawncc toast names the download source", JSON.stringify(client.messages));
+  },
+  "no-such-pawncc-xyz"
+);
 
 console.log(failures === 0 ? "\nSMOKE OK" : `\nSMOKE FAILED (${failures})`);
 process.exit(failures === 0 ? 0 : 1);

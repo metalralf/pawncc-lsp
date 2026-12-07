@@ -35,8 +35,8 @@ import {
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
-import { readdir } from "node:fs/promises";
-import { join, extname, basename, resolve, relative } from "node:path";
+import { readdir, stat } from "node:fs/promises";
+import { join, extname, basename, resolve, relative, dirname, isAbsolute } from "node:path";
 import { runPawncc, PawnccIssue, sweepStaleSymbolDirs } from "./compiler";
 import { parsePawndoc, discardSymbols, SymbolIndex, FunctionSymbol } from "./pawndoc";
 import { buildIndex, collectSourceFiles, SourceIndex, IndexSymbol } from "./indexer";
@@ -119,6 +119,47 @@ async function detectMainScript(): Promise<string | undefined> {
   }
 }
 
+/** Workspace-relative layouts where projects vendor a pawncc (observed: True Life RPG tools/pawnc). */
+const EXECUTABLE_CANDIDATES = ["tools/pawnc/pawncc", "pawnc/bin/pawncc", "pawnc/pawncc"];
+
+async function isRunnableFile(p: string): Promise<boolean> {
+  try {
+    const st = await stat(p);
+    return st.isFile() && (process.platform === "win32" || (st.mode & 0o111) !== 0);
+  } catch {
+    return false;
+  }
+}
+
+async function existsFile(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function detectExecutable(): Promise<string> {
+  if (settings.executable !== DEFAULTS.executable) return settings.executable;
+  for (const rel of EXECUTABLE_CANDIDATES) {
+    for (const p of [join(workspaceRoot, rel), join(workspaceRoot, `${rel}.exe`)]) {
+      if (await isRunnableFile(p)) return p;
+    }
+  }
+  return DEFAULTS.executable;
+}
+
+/** Auto-set LD_LIBRARY_PATH when the resolved compiler sits next to its libpawnc. */
+async function resolveEnv(executable: string): Promise<Record<string, string>> {
+  const env = { ...settings.env };
+  if (env.LD_LIBRARY_PATH || !isAbsolute(executable)) return env;
+  const dir = dirname(executable);
+  if ((await existsFile(join(dir, "libpawnc.so"))) || (await existsFile(join(dir, "libpawnc.dylib")))) {
+    env.LD_LIBRARY_PATH = dir;
+  }
+  return env;
+}
+
 async function detectIncludePaths(): Promise<string[]> {
   if (settings.includePaths.length > 0) return settings.includePaths;
   const candidates = ["openmp-include", "includes", "qawno/include"];
@@ -176,16 +217,17 @@ async function validate(trigger: string): Promise<void> {
       connection.console.log(`[pawncc-lsp] no .pwn found in ${workspaceRoot}; skipping (${trigger})`);
       return;
     }
-    connection.console.log(`[pawncc-lsp] compiling ${mainScript} (${trigger})`);
+    const executable = await detectExecutable();
+    connection.console.log(`[pawncc-lsp] compiling ${mainScript} with ${executable} (${trigger})`);
     const includePaths = await detectIncludePaths();
     const result = await runPawncc({
-      executable: settings.executable,
+      executable,
       cwd: workspaceRoot,
       mainScript,
       includePaths,
       flags: settings.flags,
       withSymbols: settings.symbols,
-      env: settings.env,
+      env: await resolveEnv(executable),
     });
 
     // Refresh the symbol index when the compiler produced one.
@@ -230,12 +272,26 @@ async function validate(trigger: string): Promise<void> {
     }
   } catch (err) {
     connection.console.error(`[pawncc-lsp] validate failed: ${String(err)}`);
+    connection.console.error(
+      "[pawncc-lsp] No usable pawncc? Get one from https://github.com/openmultiplayer/compiler/releases " +
+        "(or build github.com/pawn-lang/compiler, or use Qawno), or point pawncc.executable at your compiler."
+    );
     const now = Date.now();
     if (now - lastCompileErrorToast > 60_000) {
       lastCompileErrorToast = now;
-      void connection.window.showErrorMessage(
-        `pawncc-lsp: compile failed — ${String(err)}. Check pawncc.executable, pawncc.env and pawncc.includePaths.`
-      );
+      void connection.window
+        .showErrorMessage(
+          `pawncc-lsp: compile failed — ${String(err)}. No pawncc found — install from https://github.com/openmultiplayer/compiler/releases or set pawncc.executable.`,
+          { title: "Where to get pawncc" }
+        )
+        .then((choice) => {
+          if (choice?.title === "Where to get pawncc") {
+            void connection.window.showDocument({
+              uri: "https://github.com/openmultiplayer/compiler/releases",
+              external: true,
+            });
+          }
+        });
     }
   } finally {
     running = false;
