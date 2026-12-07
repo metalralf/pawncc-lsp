@@ -1,5 +1,9 @@
 #include "helper.inc"
 
+/*
+#include "helper.inc"
+*/
+
 forward OnGameModeInit();
 
 public OnGameModeInit()

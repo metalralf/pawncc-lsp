@@ -341,9 +341,16 @@ await withSession("good", async (client, fixture) => {
     textDocument: { uri: fileUri(main) },
   });
   const linkList = Array.isArray(linksRes) ? linksRes : [];
+  const incLine = text.split("\n").findIndex((l) => l.includes('#include "helper.inc"'));
   check(
-    linkList.some((l) => (l.target ?? "").endsWith("helper.inc")),
-    `include link resolves helper.inc (${linkList.length} link(s))`,
+    linkList.length === 1 &&
+      linkList.some(
+        (l) =>
+          (l.target ?? "").endsWith("helper.inc") &&
+          l.range.start.line === incLine &&
+          l.range.start.character === text.split("\n")[incLine].indexOf('"helper.inc"') + 1
+      ),
+    `exactly one include link, exact range, comment ignored (${linkList.length} link(s))`,
     JSON.stringify(linkList)
   );
 
@@ -498,6 +505,16 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
       chName === "FreezePlayer" && callerGroups >= 2,
       `call hierarchy: ${chName} prepared, ${callerGroups} caller group(s)`,
       ""
+    );
+
+    const trpgLinks = await client.request("textDocument/documentLink", {
+      textDocument: { uri: fileUri(main) },
+    });
+    const trpgLinkList = Array.isArray(trpgLinks) ? trpgLinks : [];
+    check(
+      trpgLinkList.some((l) => (l.target ?? "").endsWith("open.mp.inc")),
+      `TRPG tabbed angle include links (${trpgLinkList.length} link(s))`,
+      JSON.stringify(trpgLinkList.slice(0, 3))
     );
   } finally {
     client.kill();

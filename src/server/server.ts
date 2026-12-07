@@ -40,7 +40,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join, extname, relative, dirname, isAbsolute } from "node:path";
 import { runPawncc, PawnccIssue, sweepStaleSymbolDirs } from "./compiler";
 import { parsePawndoc, discardSymbols, SymbolIndex } from "./pawndoc";
-import { buildIndex, collectSourceFiles, SourceIndex, IndexSymbol } from "./indexer";
+import { buildIndex, collectSourceFiles, stripCode, SourceIndex, IndexSymbol } from "./indexer";
 
 interface PawnccSettings {
   executable: string;
@@ -733,20 +733,29 @@ connection.onDocumentColor((params): ColorInformation[] => {
 connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return [];
+  const text = doc.getText();
+  const cleanedLines = stripCode(text).split(/\r?\n/);
+  const lines = text.split(/\r?\n/);
   const docDir = dirname(URI.parse(params.textDocument.uri).fsPath);
   const includePaths = (await detectIncludePaths()).map((p) => (isAbsolute(p) ? p : join(workspaceRoot, p)));
   const links: DocumentLink[] = [];
-  const lines = doc.getText().split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const m = /^[ \t]*#(?:try)?include\s+(?:"([^"]+)"|<([^>]+)>)/.exec(lines[i]);
     if (!m) continue;
-    const raw = m[1] ?? m[2];
-    const angle = m[1] === undefined;
-    const candidates = isAbsolute(raw)
+    if (cleanedLines[i]?.[m.index] !== "#") continue;
+    const un = m[1] ?? m[2];
+    const raw = un.trim();
+    if (!raw) continue;
+    const close = m.index + m[0].length - 1;
+    const lead = un.length - un.trimStart().length;
+    const at = close - un.length + lead;
+    const bases = isAbsolute(raw)
       ? [raw]
-      : angle
+      : m[1] === undefined
         ? includePaths.map((p) => join(p, raw))
         : [join(docDir, raw), ...includePaths.map((p) => join(p, raw)), join(workspaceRoot, raw)];
+    // The compiler also tries the name with ".inc" appended (e.g. <open.mp> → open.mp.inc).
+    const candidates = [...bases, ...bases.map((c) => `${c}.inc`)];
     let resolved: string | undefined;
     for (const c of candidates) {
       if (await existsFile(c)) {
@@ -755,7 +764,6 @@ connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
       }
     }
     if (!resolved) continue;
-    const at = lines[i].indexOf(raw);
     links.push({
       range: { start: { line: i, character: at }, end: { line: i, character: at + raw.length } },
       target: URI.file(resolved).toString(),
