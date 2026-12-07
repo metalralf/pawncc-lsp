@@ -2,6 +2,8 @@
 
 ![pawncc-lsp — compiler-accurate Pawn language server](images/banner.png)
 
+[![CI](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml/badge.svg)](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml)
+
 A **compiler-accurate Language Server for SA-MP / open.mp Pawn**, shipped as a
 VS Code extension.
 
@@ -43,8 +45,9 @@ market wires `pawncc` itself into an LSP.
 - ✅ Editor extras ported from competitor extensions (design study, our own
   code): signature help, quick fixes, incoming call hierarchy, document
   colors, doc-comment continuation on Enter, 24 snippets, `.p`/`.pawn` claims.
-- ✅ Packaging — `vsce package` → `pawncc-lsp-1.0.0.vsix`; Marketplace
-  publishing pending (language-id conflict decision + publisher account).
+- ✅ Packaging — `vsce package` → `pawncc-lsp-1.0.0.vsix`; CI builds and
+  uploads the same artifact on every push. Marketplace publishing is **not
+  planned** (deliberate choice — see the language-id note below).
 - ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.
 
 ## Develop
@@ -52,27 +55,38 @@ market wires `pawncc` itself into an LSP.
 ```sh
 npm install
 npm run compile     # tsc → out/
-npm run smoke       # raw-LSP end-to-end test (fixtures + real repo)
+npm run smoke       # raw-LSP end-to-end test (27 assertions)
 ```
 
 The smoke test needs a `pawncc`; it uses, in order: `$PAWNCC_BIN`
 (+ `$PAWNCC_LIBDIR` as `LD_LIBRARY_PATH`), the vendored toolchain of the
 True Life RPG repo (sibling folder), or `pawncc` on `PATH`.
 
+CI (`.github/workflows/ci.yml`) runs the same gate on every push: compile,
+smoke against the pinned open.mp 3.10.11 compiler release (sha256-verified),
+then `vsce package` with the VSIX uploaded as an artifact.
+
 Run the extension: open this folder in VS Code and press F5 (Extension
-Development Host) — the server runs from `out/server/server.js`.
+Development Host) — the server runs from `out/server/server.js`. Then open
+`scripts/fixtures/demo/main.pwn`: it is built to show every feature at once
+(one deliberate error in red, warning 235 in amber, completion/hover/goto-def
+on `Add`) — point `pawncc.executable` at a compiler first, or vendor one at
+`tools/pawnc/` and detection takes over.
 
 ## Configuration
 
 | Setting | Default | Purpose |
 |---|---|---|
 | `pawncc.executable` | `pawncc` | compiler binary; at the default it auto-detects vendored `tools/pawnc/`, `pawnc/bin/`, `pawnc/pawncc` in the workspace, then falls back to PATH (a missing compiler gets a toast with the download link) |
-| `pawncc.mainScript` | auto: first `*.pwn` in workspace root | what gets compiled (the whole include tree is analyzed) |
+| `pawncc.mainScript` | auto: shallowest `*.pwn` in the workspace (walks subfolders, e.g. `gamemode/Main.pwn`) | what gets compiled (the whole include tree is analyzed) |
 | `pawncc.includePaths` | auto: `openmp-include/`, `includes/`, `qawno/include/` | `-i` paths |
 | `pawncc.flags` | `[]` | extra flags (e.g. `["-;+"]` to match your build; **never** `-E`) |
-| `pawncc.env` | `{}` | compiler process env, e.g. `LD_LIBRARY_PATH` for a bundled `libpawnc.so` |
+| `pawncc.env` | `{}` | compiler process env; auto-filled with the toolchain directory when a detected compiler ships `libpawnc` beside it |
 | `pawncc.symbols` | `true` | generate the `-r` dump for completion/hover (~0 s extra) |
 
+> **Zero-config:** quoted `#include "file.inc"` resolves relative to its
+> source file automatically; angle `#include <file>` uses `pawncc.includePaths`.
+>
 > **Note:** this extension and `openmp.pawn-development` both claim the `pawn`
 > language id — disable one of them to avoid duplicate language services.
 
