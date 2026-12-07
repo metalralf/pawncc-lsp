@@ -32,6 +32,7 @@ import {
   CallHierarchyItem,
   CallHierarchyIncomingCall,
   ColorInformation,
+  DocumentLink,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
@@ -93,6 +94,8 @@ connection.onInitialize((params: InitializeParams) => {
       codeActionProvider: true,
       callHierarchyProvider: true,
       documentColorProvider: true,
+      documentLinkProvider: { resolveProvider: false },
+      implementationProvider: true,
     },
   };
 });
@@ -236,7 +239,10 @@ async function validate(trigger: string): Promise<void> {
         index = await parsePawndoc(result.symbolsPath);
         if (sourceIndex) {
           for (const fn of index.functions) {
-            const def = sourceIndex.definitions.get(fn.name)?.find((d) => d.kind === "function");
+            const fnDefs = sourceIndex.definitions.get(fn.name) ?? [];
+            const def =
+              fnDefs.find((d) => d.kind === "function" && d.endLine > d.line) ??
+              fnDefs.find((d) => d.kind === "function");
             if (def) {
               fn.line = def.line;
               fn.file = def.file;
@@ -355,24 +361,46 @@ connection.onCompletion((params: TextDocumentPositionParams): CompletionItem[] =
 });
 
 connection.onHover((params: TextDocumentPositionParams): Hover | null => {
-  if (!index) return null;
+  if (!index && !sourceIndex) return null;
   const doc = documents.get(params.textDocument.uri);
   if (!doc) return null;
   const word = wordAt(doc, params.position);
   if (!word) return null;
-  const fn = index.functions.find((f) => f.name === word);
-  if (!fn) return null;
-  const lines: string[] = ["```pawn", fn.syntax, "```"];
-  if (fn.returnTag) lines.push("", `returns: \`${fn.returnTag}\``);
-  if (fn.params.length > 0) {
-    lines.push("", "**params**");
-    for (const p of fn.params) {
-      lines.push(`- \`${p.name}\`${p.info ? `: ${p.info}` : ""}`);
+  const lines: string[] = [];
+  const defs = sourceIndex?.definitions.get(word) ?? [];
+  const fn = index?.functions.find((f) => f.name === word);
+  if (fn) {
+    lines.push("```pawn", fn.syntax, "```");
+    if (fn.returnTag) lines.push("", `returns: \`${fn.returnTag}\``);
+    if (fn.params.length > 0) {
+      lines.push("", "**params**");
+      for (const p of fn.params) {
+        lines.push(`- \`${p.name}\`${p.info ? `: ${p.info}` : ""}`);
+      }
+    }
+    if (fn.referrers.length > 0) {
+      lines.push("", `referenced by ${fn.referrers.length} symbol(s), e.g. ${fn.referrers.slice(0, 3).join(", ")}`);
+    }
+  } else {
+    const con = index?.constants.get(word);
+    const enm = index?.enums.get(word);
+    const defineDef = defs.find((d) => d.kind === "define" && d.value);
+    if (con) {
+      lines.push("```pawn", `${word}${con.tag ? ` (${con.tag})` : ""} = ${con.value ?? "?"}`, "```");
+    } else if (defineDef?.value) {
+      lines.push("```pawn", `${word} = ${defineDef.value}`, "```");
+    } else if (enm) {
+      lines.push(`**enum \`${word}\`**`);
+      const names = enm.slice(0, 12).map((m) => m.name);
+      if (names.length > 0) lines.push("", names.map((n) => `- \`${n}\``).join("\n"));
+      if (enm.length > names.length) lines.push(`- … ${enm.length - names.length} more`);
     }
   }
-  if (fn.referrers.length > 0) {
-    lines.push("", `referenced by ${fn.referrers.length} symbol(s), e.g. ${fn.referrers.slice(0, 3).join(", ")}`);
+  const locs = [...new Set(defs.slice(0, 5).map((d) => `${relative(workspaceRoot, d.file)}:${d.line}`))];
+  if (locs.length > 0) {
+    lines.push("", `defined in ${locs.map((l) => `\`${l}\``).join(", ")}`);
   }
+  if (lines.length === 0) return null;
   return { contents: { kind: "markdown", value: lines.join("\n") } };
 });
 
@@ -435,7 +463,21 @@ connection.onDefinition((params: TextDocumentPositionParams): Location[] | null 
   const word = wordAt(doc, params.position);
   if (!word) return null;
   const defs = sourceIndex.definitions.get(word);
-  return defs && defs.length > 0 ? defs.map(toLocation) : null;
+  if (!defs || defs.length === 0) return null;
+  return [...defs]
+    .sort((a, b) => Number(b.endLine > b.line) - Number(a.endLine > a.line))
+    .map(toLocation);
+});
+
+connection.onImplementation((params: TextDocumentPositionParams): Location[] | null => {
+  if (!sourceIndex) return null;
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return null;
+  const word = wordAt(doc, params.position);
+  if (!word) return null;
+  const defs = sourceIndex.definitions.get(word) ?? [];
+  const bodies = defs.filter((d) => d.kind === "function" && !d.declaration);
+  return (bodies.length > 0 ? bodies : defs).map(toLocation);
 });
 
 connection.onReferences((params) => {
@@ -504,7 +546,11 @@ connection.onDocumentSymbol((params): DocumentSymbol[] => {
   const file = URI.parse(params.textDocument.uri).fsPath;
   const defs = sourceIndex.byFile.get(file);
   if (!defs) return [];
-  return defs.filter(showInOutline).map(toDocumentSymbol);
+  const bodyNames = new Set(defs.filter((d) => d.kind === "function" && !d.declaration).map((d) => d.name));
+  return defs
+    .filter((s) => showInOutline(s))
+    .filter((s) => !(s.kind === "function" && s.declaration && bodyNames.has(s.name)))
+    .map(toDocumentSymbol);
 });
 
 /* ---------------- Quick fixes (anchored on pawncc diagnostics) ---------------- */
@@ -658,6 +704,43 @@ connection.onDocumentColor((params): ColorInformation[] => {
     }
   }
   return out;
+});
+
+/* ---------------- Include links (click a #include, open the file) ---------------- */
+
+connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
+  const doc = documents.get(params.textDocument.uri);
+  if (!doc) return [];
+  const docDir = dirname(URI.parse(params.textDocument.uri).fsPath);
+  const includePaths = (await detectIncludePaths()).map((p) => (isAbsolute(p) ? p : join(workspaceRoot, p)));
+  const links: DocumentLink[] = [];
+  const lines = doc.getText().split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^[ \t]*#(?:try)?include\s+(?:"([^"]+)"|<([^>]+)>)/.exec(lines[i]);
+    if (!m) continue;
+    const raw = m[1] ?? m[2];
+    const angle = m[1] === undefined;
+    const candidates = isAbsolute(raw)
+      ? [raw]
+      : angle
+        ? includePaths.map((p) => join(p, raw))
+        : [join(docDir, raw), ...includePaths.map((p) => join(p, raw)), join(workspaceRoot, raw)];
+    let resolved: string | undefined;
+    for (const c of candidates) {
+      if (await existsFile(c)) {
+        resolved = c;
+        break;
+      }
+    }
+    if (!resolved) continue;
+    const at = lines[i].indexOf(raw);
+    links.push({
+      range: { start: { line: i, character: at }, end: { line: i, character: at + raw.length } },
+      target: URI.file(resolved).toString(),
+      tooltip: `Open ${relative(workspaceRoot, resolved)}`,
+    });
+  }
+  return links;
 });
 
 documents.listen(connection);

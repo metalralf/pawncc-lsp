@@ -40,6 +40,10 @@ export interface IndexSymbol {
   depth: number;
   /** True inside a function/forward span (params, locals). */
   inFunction: boolean;
+  /** Set for function declarations whose span ended at `;` (forward/native). */
+  declaration?: true;
+  /** Replacement text for #define symbols (trimmed, capped at 160 chars). */
+  value?: string;
   /** Enum children when kind === "enum". */
   members?: IndexSymbol[];
 }
@@ -73,6 +77,8 @@ interface RawDef {
   kind: IndexSymbolKind;
   /** Exclusive end of the brace/semicolon span, when the kind has one. */
   spanEnd?: number;
+  /** True when the span terminated at a semicolon (declaration, no body). */
+  declaration?: boolean;
   depth?: number;
   inFunction?: boolean;
 }
@@ -318,12 +324,14 @@ function indexFile(
   for (let m = FN_RE.exec(cleaned); m; m = FN_RE.exec(cleaned)) {
     const name = m[1];
     const bodyFrom = m.index + m[0].length - 1;
+    const end = spanEnd(cleaned, bodyFrom);
     raws.push({
       pos: m.index,
       nameStart: m.index + m[0].lastIndexOf(name),
       name,
       kind: "function",
-      spanEnd: spanEnd(cleaned, bodyFrom),
+      spanEnd: end,
+      declaration: cleaned[end] === ";",
     });
     for (const p of collectParams(cleaned, bodyFrom + 1)) {
       raws.push({ pos: p.off, nameStart: p.off, name: p.name, kind: "variable" });
@@ -334,12 +342,14 @@ function indexFile(
   for (let m = CMD_RE.exec(cleaned); m; m = CMD_RE.exec(cleaned)) {
     const name = m[1];
     const bodyFrom = m.index + m[0].length - 1;
+    const end = spanEnd(cleaned, bodyFrom);
     raws.push({
       pos: m.index,
       nameStart: m.index + m[0].lastIndexOf(name),
       name,
       kind: "function",
-      spanEnd: spanEnd(cleaned, bodyFrom),
+      spanEnd: end,
+      declaration: cleaned[end] === ";",
     });
     for (const p of collectParams(cleaned, bodyFrom + 1)) {
       raws.push({ pos: p.off, nameStart: p.off, name: p.name, kind: "variable" });
@@ -419,6 +429,17 @@ function indexFile(
       depth: r.depth as number,
       inFunction: r.inFunction as boolean,
     };
+    if (r.declaration) sym.declaration = true;
+    if (r.kind === "define") {
+      const cleanedTail = cleaned.slice(r.nameStart + r.name.length);
+      const rawTail = text.slice(r.nameStart + r.name.length);
+      const lineEnd = (s: string): string => {
+        const nl = s.indexOf("\n");
+        return (nl === -1 ? s : s.slice(0, nl)).trim();
+      };
+      const value = lineEnd(cleanedTail) || lineEnd(rawTail);
+      if (value) sym.value = value.slice(0, 160);
+    }
     if (r.kind === "enum" && r.spanEnd !== undefined) {
       const members = extractMembers(
         cleaned,

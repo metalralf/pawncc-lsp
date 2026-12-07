@@ -1,5 +1,7 @@
 #include "helper.inc"
 
+forward OnGameModeInit();
+
 public OnGameModeInit()
 {
 	new unusedTint[] = "{FFFFFF}";

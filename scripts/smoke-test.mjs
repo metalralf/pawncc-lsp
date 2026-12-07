@@ -209,7 +209,7 @@ await withSession("good", async (client, fixture) => {
     position: pos,
   });
   const md = hover?.contents?.value ?? "";
-  check(md.includes("Add(a, b)"), "hover shows signature", md);
+  check(md.includes("Add(a, b)") && md.includes("helper.inc"), "hover shows signature + defined-in location", md);
   check(md.includes("a") && md.includes("b"), "hover lists params", md);
 
   const sigLine = text.split("\n").findIndex((l) => l.includes("= Add("));
@@ -327,6 +327,55 @@ await withSession("good", async (client, fixture) => {
     colorList.length >= 1 && colorList[0].color.red > 0.99 && colorList[0].color.alpha === 1,
     `document color {FFFFFF} found (${colorList.length})`,
     JSON.stringify(colorList)
+  );
+
+  const linksRes = await client.request("textDocument/documentLink", {
+    textDocument: { uri: fileUri(main) },
+  });
+  const linkList = Array.isArray(linksRes) ? linksRes : [];
+  check(
+    linkList.some((l) => (l.target ?? "").endsWith("helper.inc")),
+    `include link resolves helper.inc (${linkList.length} link(s))`,
+    JSON.stringify(linkList)
+  );
+
+  const sxLine = text.split("\n").findIndex((l) => l.includes("#define START_XP"));
+  const sxChar = text.split("\n")[sxLine].indexOf("START_XP");
+  const sxHover = await client.request("textDocument/hover", {
+    textDocument: { uri: fileUri(main) },
+    position: { line: sxLine, character: sxChar },
+  });
+  const sxMd = sxHover?.contents?.value ?? "";
+  check(
+    sxMd.includes("START_XP") && sxMd.includes("= 5") && sxMd.includes("main.pwn"),
+    `constant hover shows value + location (${sxMd.replace(/\n/g, " | ")})`,
+    ""
+  );
+
+  const fwdLine = text.split("\n").findIndex((l) => l.startsWith("forward "));
+  const fwdChar = text.split("\n")[fwdLine].indexOf("OnGameModeInit");
+  const pubLine = text.split("\n").findIndex((l) => l.includes("public OnGameModeInit"));
+  const fwdPos = { line: fwdLine, character: fwdChar };
+  const defRes2 = await client.request("textDocument/definition", {
+    textDocument: { uri: fileUri(main) },
+    position: fwdPos,
+  });
+  const defList2 = Array.isArray(defRes2) ? defRes2 : defRes2 ? [defRes2] : [];
+  check(
+    defList2.length > 0 && defList2[0].range.start.line === pubLine,
+    `definition prefers the body over the forward (got ${defList2[0]?.range.start.line}, want ${pubLine})`,
+    JSON.stringify(defList2)
+  );
+
+  const implRes = await client.request("textDocument/implementation", {
+    textDocument: { uri: fileUri(main) },
+    position: fwdPos,
+  });
+  const implList = Array.isArray(implRes) ? implRes : implRes ? [implRes] : [];
+  check(
+    implList.length === 1 && implList[0].range.start.line === pubLine,
+    `implementation returns only the public body (${implList.length} result(s))`,
+    JSON.stringify(implList)
   );
 });
 
