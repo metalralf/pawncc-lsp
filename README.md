@@ -2,14 +2,17 @@
 
 ![pawncc-lsp — compiler-accurate Pawn language server](images/banner.png)
 
-[![CI](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml/badge.svg)](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml)
-
-A **compiler-accurate Language Server for SA-MP / open.mp Pawn**, shipped as a
-VS Code extension.
+**IntelliSense for SA-MP / open.mp Pawn that runs the real compiler instead of
+ guessing.** The extension feeds your code to `pawncc` — the same compiler
+ your server build uses — and turns its output into editor features:
+ diagnostics on save that match your build exactly, completion, hover and
+ doc comments from the compiler's own `-r` symbol dump, and navigation
+ (goto-def, references, outline, call hierarchy) from a comment/string-aware
+ line index that never has to reverse-engineer what your macros expand to.
 
 Unlike every existing Pawn extension (which regex-scan open files or ship their
-own young parsers), pawncc-lsp asks the **real `pawncc` compiler** for the
-truth:
+own young parsers), nothing here re-implements the language — the compiler is
+the single source of truth:
 
 | Feature | Data source |
 |---|---|
@@ -53,6 +56,22 @@ market wires `pawncc` itself into an LSP.
   uploads the same artifact on every push. Marketplace publishing is **not
   planned** (deliberate choice — see the language-id note below).
 - ✅ Git remote — `github.com/metalralf/pawncc-lsp`, master pushed.
+
+## Install (not published to the Marketplace)
+
+```sh
+npm install
+npm run compile
+npx @vscode/vsce package
+code --install-extension pawncc-lsp-*.vsix
+```
+
+Use `codium` instead of `code` on VSCodium. Then open a Pawn project:
+projects that vendor a compiler (`tools/pawnc/`, `pawnc/bin/`,
+`pawnc/pawncc`) work with **zero settings**; otherwise set
+`pawncc.executable` — if no compiler is found at all, a toast offers the
+download link. Press F5 from a checkout to run the Extension Development
+Host (see Develop).
 
 ## Develop
 
