@@ -25,6 +25,7 @@ the single source of truth:
 | **Signature help** while typing `f(` | the `-r` dump, with active-parameter tracking |
 | **Quick fixes** | anchored on pawncc diagnostics: did-you-mean swap, unused-variable removal, missing `forward` |
 | **Clickable `#include` links, defined-in hovers, Go to Implementation** | source-aware include resolution + line index (forward → body) |
+| **Workspace symbols (Ctrl+T) + reference-count CodeLens** | line-index definitions and occurrence counts |
 | **pawndoc doc comments (JSDoc-style)** | `///` / `/** */` XML-tagged docs flow from the `-r` dump into hover + completion |
 | **Incoming call hierarchy / color decorations** | occurrence index; `0xRRGGBBAA` + `{RRGGBB}` literals |
 | **Snippets** | curated SA-MP/open.mp set (`snippets/pawn.json`) |

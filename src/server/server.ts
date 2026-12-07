@@ -33,6 +33,8 @@ import {
   CallHierarchyIncomingCall,
   ColorInformation,
   DocumentLink,
+  SymbolInformation,
+  CodeLens,
 } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
@@ -96,6 +98,8 @@ connection.onInitialize((params: InitializeParams) => {
       documentColorProvider: true,
       documentLinkProvider: { resolveProvider: false },
       implementationProvider: true,
+      workspaceSymbolProvider: true,
+      codeLensProvider: { resolveProvider: false },
     },
   };
 });
@@ -771,6 +775,75 @@ connection.onDocumentLinks(async (params): Promise<DocumentLink[]> => {
     });
   }
   return links;
+});
+
+/* ---------------- Workspace symbols (Ctrl+T) + CodeLens reference counts ---------------- */
+
+connection.onWorkspaceSymbol((params) => {
+  if (!sourceIndex) return [];
+  const query = params.query.trim().toLowerCase();
+  const out: SymbolInformation[] = [];
+  for (const [name, defs] of sourceIndex.definitions) {
+    if (query && !name.toLowerCase().includes(query)) continue;
+    for (const d of defs) {
+      if (d.kind === "variable" && (d.inFunction || d.depth > 0)) continue;
+      out.push({
+        name,
+        kind:
+          d.kind === "function"
+            ? SymbolKind.Function
+            : d.kind === "define"
+              ? SymbolKind.Constant
+              : d.kind === "enum"
+                ? SymbolKind.Enum
+                : d.kind === "member"
+                  ? SymbolKind.Field
+                  : SymbolKind.Variable,
+        location: toLocation(d),
+        containerName: relative(workspaceRoot, d.file),
+      });
+      if (out.length >= 500) return out;
+    }
+  }
+  return out;
+});
+
+connection.onCodeLens((params) => {
+  if (!sourceIndex) return [];
+  const file = URI.parse(params.textDocument.uri).fsPath;
+  const defs = sourceIndex.byFile.get(file);
+  if (!defs) return [];
+  const bodyNames = new Set(defs.filter((d) => d.kind === "function" && !d.declaration).map((d) => d.name));
+  const out: CodeLens[] = [];
+  for (const d of defs) {
+    if (d.kind !== "function" || !showInOutline(d)) continue;
+    if (d.declaration && bodyNames.has(d.name)) continue;
+    const occs = sourceIndex.occurrences.get(d.name) ?? [];
+    const defLines = new Set((sourceIndex.definitions.get(d.name) ?? []).map((x) => `${x.file}:${x.line}`));
+    const usages = occs.filter((o) => !defLines.has(`${o.file}:${o.line}`));
+    out.push({
+      range: {
+        start: { line: d.line - 1, character: d.col },
+        end: { line: d.line - 1, character: d.col + d.name.length },
+      },
+      command: {
+        title: usages.length === 1 ? "1 reference" : `${usages.length} references`,
+        command: "editor.action.showReferences",
+        arguments: [
+          URI.file(d.file).toString(),
+          { line: d.line - 1, character: d.col },
+          occs.map((o) => ({
+            uri: URI.file(o.file).toString(),
+            range: {
+              start: { line: o.line - 1, character: o.col },
+              end: { line: o.line - 1, character: o.col + d.name.length },
+            },
+          })),
+        ],
+      },
+    });
+  }
+  return out;
 });
 
 documents.listen(connection);

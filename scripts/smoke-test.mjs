@@ -392,6 +392,16 @@ await withSession("good", async (client, fixture) => {
     `implementation returns only the public body (${implList.length} result(s))`,
     JSON.stringify(implList)
   );
+
+  const lenses = await client.request("textDocument/codeLens", {
+    textDocument: { uri: fileUri(main) },
+  });
+  const lensList = Array.isArray(lenses) ? lenses : [];
+  check(
+    lensList.some((l) => l.command?.command === "editor.action.showReferences" && /reference/.test(l.command.title)),
+    `codeLens reference counts (${lensList.length} lens)`,
+    JSON.stringify(lensList)
+  );
 });
 
 /* ---------- 3. real repo: index scale + diagnostics ---------- */
@@ -515,6 +525,14 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
       trpgLinkList.some((l) => (l.target ?? "").endsWith("open.mp.inc")),
       `TRPG tabbed angle include links (${trpgLinkList.length} link(s))`,
       JSON.stringify(trpgLinkList.slice(0, 3))
+    );
+
+    const wsSyms = await client.request("workspace/symbol", { query: "ChargeMoney" });
+    const wsList = Array.isArray(wsSyms) ? wsSyms : [];
+    check(
+      wsList.some((s) => s.name === "ChargeMoney" && (s.location?.uri ?? "").endsWith(".inc")),
+      `workspace symbol search finds ChargeMoney (${wsList.length} hit(s))`,
+      JSON.stringify(wsList.slice(0, 2))
     );
   } finally {
     client.kill();
