@@ -2,6 +2,8 @@
 
 ![pawncc-lsp — compiler-accurate Pawn language server](images/banner.png)
 
+[![CI](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml/badge.svg)](https://github.com/metalralf/pawncc-lsp/actions/workflows/ci.yml)
+
 **IntelliSense for SA-MP / open.mp Pawn that runs the real compiler instead of
  guessing.** The extension feeds your code to `pawncc` — the same compiler
  your server build uses — and turns its output into editor features:
