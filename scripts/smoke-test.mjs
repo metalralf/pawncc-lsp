@@ -7,6 +7,8 @@
  *   3. real repo      -> index scale, signature round-trip, tier 2b
  *      definition of a native + multi-file references with comments excluded
  *   4. bogus pawncc   -> error toast names the download source
+ *   5. zero-config    -> temp workspace with a symlinked vendored compiler,
+ *      default settings: detection + auto-LD_LIBRARY_PATH + mainScript walk
  *
  * Usage: npm run smoke   (after `npm run compile`)
  * Compiler: $PAWNCC_BIN (+ $PAWNCC_LIBDIR as LD_LIBRARY_PATH), else the
@@ -468,6 +470,59 @@ await withSession(
   },
   "no-such-pawncc-xyz"
 );
+
+/* ---------- 5. zero-config: vendored compiler auto-detected ---------- */
+console.log("[5] zero-config vendored compiler");
+if (!existsSync(pawncc)) {
+  console.log("  skipped (no reference pawncc available)");
+} else {
+  const os5 = await import("node:os");
+  const fs5 = await import("node:fs");
+  const ws = fs5.mkdtempSync(join(os5.tmpdir(), "pawncc-zc-"));
+  try {
+    fs5.copyFileSync(join(here, "fixtures", "good", "main.pwn"), join(ws, "main.pwn"));
+    fs5.copyFileSync(join(here, "fixtures", "good", "helper.inc"), join(ws, "helper.inc"));
+    fs5.mkdirSync(join(ws, "tools", "pawnc"), { recursive: true });
+    fs5.symlinkSync(pawncc, join(ws, "tools", "pawnc", "pawncc"));
+    if (libdir) fs5.symlinkSync(join(libdir, "libpawnc.so"), join(ws, "tools", "pawnc", "libpawnc.so"));
+    const client = createClient(join(root, "out", "server", "server.js"));
+    try {
+      await client.request("initialize", {
+        processId: process.pid,
+        rootUri: fileUri(ws),
+        capabilities: {},
+        initializationOptions: {
+          pawncc: { executable: "pawncc", mainScript: "", includePaths: [], flags: [], symbols: true, env: {} },
+        },
+      });
+      client.notify("initialized", {});
+      const main = join(ws, "main.pwn");
+      client.notify("textDocument/didOpen", {
+        textDocument: { uri: fileUri(main), languageId: "pawn", version: 1, text: fs5.readFileSync(main, "utf8") },
+      });
+      const zcDiags = await client.waitForDiagnostics(fileUri(main), 15000);
+      check(
+        Array.isArray(zcDiags.diagnostics),
+        `zero-config compile published (${zcDiags.diagnostics.length} issue(s))`,
+        JSON.stringify(zcDiags.diagnostics)
+      );
+      const zcItems = await client.request("textDocument/completion", {
+        textDocument: { uri: fileUri(main) },
+        position: { line: 0, character: 0 },
+      });
+      const zcList = Array.isArray(zcItems) ? zcItems : zcItems?.items ?? [];
+      check(
+        zcList.some((i) => i.label === "Add"),
+        `zero-config symbols indexed (${zcList.length} items)`,
+        ""
+      );
+    } finally {
+      client.kill();
+    }
+  } finally {
+    fs5.rmSync(ws, { recursive: true, force: true });
+  }
+}
 
 console.log(failures === 0 ? "\nSMOKE OK" : `\nSMOKE FAILED (${failures})`);
 process.exit(failures === 0 ? 0 : 1);
