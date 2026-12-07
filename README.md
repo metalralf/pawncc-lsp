@@ -9,7 +9,7 @@ truth:
 
 | Feature | Data source |
 |---|---|
-| **Diagnostics on open/save/type** (errors + warnings, in includes too) | live `pawncc` runs (~1.7 s for a 111-file gamemode) — same parser your build uses |
+| **Diagnostics on open/save/external file changes** (errors + warnings, in includes too) | live `pawncc` runs (~1.7 s for a 111-file gamemode) — same parser your build uses |
 | **Completion** (2,100+ functions, constants, enums) | the compiler's `-r` pawndoc cross-reference dump |
 | **Hover** (exact signatures, param names/types, referrers) | same dump |
 | **goto-def / find-references / file outline** | the line indexer: comment/string-aware spans over every workspace `.pwn`/`.inc` |
@@ -33,7 +33,8 @@ market wires `pawncc` itself into an LSP (verified inventory:
 
 - ✅ Tier 1 — diagnostics: broken fixtures get red squiggles from real
   `pawncc` output (`file(line) : error NNN: …`), attributed per file,
-  debounced on change, immediate on open/save.
+  on open/save and on external file changes — typing alone never
+  recompiles (compiler and index read disk; save is the source of truth).
 - ✅ Tier 2a — completion + hover from the `-r` symbol dump (2,102 functions
   on the reference gamemode, with signatures, params, referrers).
 - ✅ Tier 2b — goto-definition, find-references (occurrence-based; comments
@@ -68,7 +69,6 @@ Development Host) — the server runs from `out/server/server.js`.
 | `pawncc.mainScript` | auto: first `*.pwn` in workspace root | what gets compiled (the whole include tree is analyzed) |
 | `pawncc.includePaths` | auto: `openmp-include/`, `includes/`, `qawno/include/` | `-i` paths |
 | `pawncc.flags` | `[]` | extra flags (e.g. `["-;+"]` to match your build; **never** `-E`) |
-| `pawncc.debounceMs` | `1500` | re-compile debounce while typing (`0` = open/save only) |
 | `pawncc.env` | `{}` | compiler process env, e.g. `LD_LIBRARY_PATH` for a bundled `libpawnc.so` |
 | `pawncc.symbols` | `true` | generate the `-r` dump for completion/hover (~0 s extra) |
 

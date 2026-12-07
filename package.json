@@ -91,11 +91,6 @@
           "default": {},
           "description": "Extra environment variables for the compiler process (e.g. {\"LD_LIBRARY_PATH\": \"/path/to/pawnc\"} when pawncc needs a bundled libpawnc.so)."
         },
-        "pawncc.debounceMs": {
-          "type": "number",
-          "default": 1500,
-          "description": "Debounce for re-compiling while typing (ms). 0 = only compile on open and save."
-        },
         "pawncc.symbols": {
           "type": "boolean",
           "default": true,

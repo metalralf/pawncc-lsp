@@ -116,7 +116,7 @@ async function withSession(fixtureName, fn) {
       rootUri: fileUri(fixture),
       capabilities: {},
       initializationOptions: {
-        pawncc: { executable: pawncc, mainScript: "main.pwn", includePaths: ["."], flags: [], symbols: true, debounceMs: 0, env: libdir ? { LD_LIBRARY_PATH: libdir } : {} },
+        pawncc: { executable: pawncc, mainScript: "main.pwn", includePaths: ["."], flags: [], symbols: true, env: libdir ? { LD_LIBRARY_PATH: libdir } : {} },
       },
     });
     client.notify("initialized", {});
@@ -339,7 +339,6 @@ if (existsSync(join(TRPG, "gamemode/TrueLifeRPG.pwn"))) {
           includePaths: ["openmp-include", "includes"],
           flags: ["-;+"],
           symbols: true,
-          debounceMs: 0,
           env: libdir ? { LD_LIBRARY_PATH: libdir } : {},
         },
       },

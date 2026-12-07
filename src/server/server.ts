@@ -1,8 +1,11 @@
 /**
  * pawncc-lsp server entry.
  *
- * Tier 1: diagnostics from a real pawncc run (on open, save, and debounced
- *         on change). Errors in includes are attributed to their own files.
+ * Tier 1: diagnostics from a real pawncc run (on open, save, and external
+ *         file changes). Errors in includes are attributed to their own files.
+ *         Both the compiler and the line index read from DISK, so unsaved
+ *         buffer edits never trigger a recompile (they could only recompile
+ *         unchanged bytes — save is the source of truth).
  * Tier 2a: completion + hover from the `-r` pawndoc symbol dump.
  * Tier 2b: goto-def / find-references / document symbols from the line index.
  */
@@ -43,7 +46,6 @@ interface PawnccSettings {
   mainScript: string;
   includePaths: string[];
   flags: string[];
-  debounceMs: number;
   symbols: boolean;
   env: Record<string, string>;
 }
@@ -53,7 +55,6 @@ const DEFAULTS: PawnccSettings = {
   mainScript: "",
   includePaths: [],
   flags: [],
-  debounceMs: 1500,
   symbols: true,
   env: {},
 };
@@ -246,15 +247,16 @@ async function validate(trigger: string): Promise<void> {
 }
 
 function scheduleValidate(trigger: string): void {
-  if (settings.debounceMs <= 0 && trigger === "change") return;
   if (validateTimer) clearTimeout(validateTimer);
-  const delay = trigger === "change" ? Math.max(250, settings.debounceMs) : 0;
+  const delay = trigger === "external" ? 500 : 0;
   validateTimer = setTimeout(() => void validate(trigger), delay);
 }
 
 documents.onDidOpen((e) => scheduleValidate("open"));
 documents.onDidSave((e) => scheduleValidate("save"));
-documents.onDidChangeContent((e) => scheduleValidate("change"));
+connection.onDidChangeWatchedFiles((params) => {
+  if (params.changes.some((c) => /\.(pwn|inc)$/i.test(c.uri))) scheduleValidate("external");
+});
 
 /* ---------------- Tier 2a: completion + hover ---------------- */
 
