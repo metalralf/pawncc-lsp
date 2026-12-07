@@ -55,18 +55,6 @@ function asArray<T>(x: T | T[] | undefined): T[] {
   return Array.isArray(x) ? x : [x];
 }
 
-function text(v: unknown): string {
-  if (v === undefined || v === null) return "";
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    if ("#text" in o) return String(o["#text"]);
-    if ("#cdata" in o) return String(o["#cdata"]);
-  }
-  return "";
-}
-
 /**
  * The compiler's XML contains unescaped `<` in doc text (e.g. `(major << 28)`
  * in YSI remarks), which is invalid XML: fast-xml-parser recovers by
@@ -133,7 +121,6 @@ export async function parsePawndoc(xmlPath: string): Promise<SymbolIndex> {
 
   for (const m of members) {
     const name: string = m?.["@_name"] ?? "";
-    const syntax: string = m?.["@_syntax"] ?? "";
 
     if (name.startsWith("M:")) {
       // Handled by extractFunctions (parser mis-nests these) — skip here.

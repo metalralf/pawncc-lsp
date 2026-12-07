@@ -36,9 +36,9 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { URI } from "vscode-uri";
 import { readdir, stat } from "node:fs/promises";
-import { join, extname, basename, resolve, relative, dirname, isAbsolute } from "node:path";
+import { join, extname, relative, dirname, isAbsolute } from "node:path";
 import { runPawncc, PawnccIssue, sweepStaleSymbolDirs } from "./compiler";
-import { parsePawndoc, discardSymbols, SymbolIndex, FunctionSymbol } from "./pawndoc";
+import { parsePawndoc, discardSymbols, SymbolIndex } from "./pawndoc";
 import { buildIndex, collectSourceFiles, SourceIndex, IndexSymbol } from "./indexer";
 
 interface PawnccSettings {
@@ -308,8 +308,8 @@ function scheduleValidate(trigger: string): void {
   validateTimer = setTimeout(() => void validate(trigger), delay);
 }
 
-documents.onDidOpen((e) => scheduleValidate("open"));
-documents.onDidSave((e) => scheduleValidate("save"));
+documents.onDidOpen(() => scheduleValidate("open"));
+documents.onDidSave(() => scheduleValidate("save"));
 connection.onDidChangeWatchedFiles((params) => {
   if (params.changes.some((c) => /\.(pwn|inc)$/i.test(c.uri))) scheduleValidate("external");
 });

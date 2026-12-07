@@ -82,8 +82,17 @@ compiler output formats, and known parser quirks.
 
 ## License
 
-MIT. The bundled syntax-highlighting grammar comes from
+Code in this repository is licensed under
+**[CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/)**: free
+to use for any purpose (including commercially) with attribution, but
+**modified versions may not be distributed** (private patches for your own
+use are yours to keep). Copyright stays solely with the author, and — as
+Section 6(c) of the license itself allows — **future versions of this
+project may be released under different terms**; this is not a one-way door.
+
+Third-party exception: the bundled syntax-highlighting grammar
+(`syntaxes/Pawn.tmLanguage`) comes from
 [openmultiplayer/vscode-pawn](https://github.com/openmultiplayer/vscode-pawn)
 (MIT, Indian Ocean Roleplay 2019), itself derived from Eldar Abusalimov's
-SublimeCImproved / the original TextMate C grammar — the full attribution
-travels inside `syntaxes/Pawn.tmLanguage`.
+SublimeCImproved / the original TextMate C grammar. It remains under its own
+MIT terms, and the full attribution travels inside the file.
