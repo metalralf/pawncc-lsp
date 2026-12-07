@@ -184,6 +184,8 @@ await withSession("good", async (client, fixture) => {
   const main = join(fixture, "main.pwn");
   const helper = join(fixture, "helper.inc");
   const text = fs.readFileSync(main, "utf8");
+  const helperText = fs.readFileSync(helper, "utf8");
+  const addLine = helperText.split("\n").findIndex((l) => l.includes("stock Add"));
   client.notify("textDocument/didOpen", {
     textDocument: { uri: fileUri(main), languageId: "pawn", version: 1, text },
   });
@@ -203,13 +205,19 @@ await withSession("good", async (client, fixture) => {
   const add = list.find((i) => i.label === "Add");
   check(!!add, `completion contains Add (${list.length} items)`);
   check(add?.detail === "Add(a, b)", `completion detail is the syntax (got: ${add?.detail})`);
+  const addDoc = typeof add?.documentation === "string" ? add.documentation : (add?.documentation?.value ?? "");
+  check(addDoc.includes("Adds two numbers"), `completion carries the pawndoc comment (${addDoc.slice(0, 60)})`, "");
 
   const hover = await client.request("textDocument/hover", {
     textDocument: { uri: fileUri(main) },
     position: pos,
   });
   const md = hover?.contents?.value ?? "";
-  check(md.includes("Add(a, b)") && md.includes("helper.inc"), "hover shows signature + defined-in location", md);
+  check(
+    md.includes("Add(a, b)") && md.includes("Adds two numbers") && md.includes("First addend") && md.includes("helper.inc"),
+    "hover shows signature, pawndoc docs + defined-in location",
+    md
+  );
   check(md.includes("a") && md.includes("b"), "hover lists params", md);
 
   const sigLine = text.split("\n").findIndex((l) => l.includes("= Add("));
@@ -233,7 +241,7 @@ await withSession("good", async (client, fixture) => {
   });
   const defList = Array.isArray(defRes) ? defRes : defRes ? [defRes] : [];
   check(
-    defList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === 0),
+    defList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === addLine),
     "definition of Add resolves to helper.inc",
     JSON.stringify(defList)
   );
@@ -246,7 +254,7 @@ await withSession("good", async (client, fixture) => {
   const refList = Array.isArray(refRes) ? refRes : [];
   const addCallLine = text.split("\n").findIndex((l) => l.includes("= Add("));
   check(
-    refList.some((r) => r.uri.endsWith("helper.inc") && r.range.start.line === 0) &&
+    refList.some((r) => r.uri.endsWith("helper.inc") && r.range.start.line === addLine) &&
       refList.some((r) => r.uri === fileUri(main) && r.range.start.line === addCallLine) &&
       refList.length >= 2,
     `references cover definition + call site (${refList.length} total)`,
@@ -301,7 +309,7 @@ await withSession("good", async (client, fixture) => {
   });
   const paramList = Array.isArray(paramDef) ? paramDef : paramDef ? [paramDef] : [];
   check(
-    paramList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === 0),
+    paramList.some((d) => d.uri.endsWith("helper.inc") && d.range.start.line === addLine),
     "definition of param b -> helper.inc",
     JSON.stringify(paramList)
   );

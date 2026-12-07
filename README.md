@@ -20,6 +20,7 @@ truth:
 | **Signature help** while typing `f(` | the `-r` dump, with active-parameter tracking |
 | **Quick fixes** | anchored on pawncc diagnostics: did-you-mean swap, unused-variable removal, missing `forward` |
 | **Clickable `#include` links, defined-in hovers, Go to Implementation** | source-aware include resolution + line index (forward → body) |
+| **pawndoc doc comments (JSDoc-style)** | `///` / `/** */` XML-tagged docs flow from the `-r` dump into hover + completion |
 | **Incoming call hierarchy / color decorations** | occurrence index; `0xRRGGBBAA` + `{RRGGBB}` literals |
 | **Snippets** | curated SA-MP/open.mp set (`snippets/pawn.json`) |
 | **Syntax highlighting** | bundled TextMate grammar (`syntaxes/Pawn.tmLanguage`) |
@@ -46,7 +47,8 @@ market wires `pawncc` itself into an LSP.
 - ✅ Editor extras ported from competitor extensions (design study, our own
   code): signature help, quick fixes, incoming call hierarchy, document
   colors, doc-comment continuation on Enter, 24 snippets, `.p`/`.pawn` claims,
-  clickable `#include` links, defined-in hovers, Go-to-Implementation.
+  clickable `#include` links, defined-in hovers, Go-to-Implementation,
+  pawndoc doc comments in hover and completion.
 - ✅ Packaging — `vsce package` → `pawncc-lsp-1.0.0.vsix`; CI builds and
   uploads the same artifact on every push. Marketplace publishing is **not
   planned** (deliberate choice — see the language-id note below).

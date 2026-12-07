@@ -22,6 +22,8 @@ export interface ParamInfo {
   name: string;
   /** Raw paraminfo text ( Pawn type/initializer text ), may be empty. */
   info: string;
+  /** pawndoc description from <param name="x">text</param> (raw XML, no paraminfo). */
+  doc?: string;
 }
 
 export interface FunctionSymbol {
@@ -35,6 +37,8 @@ export interface FunctionSymbol {
   library?: string;
   /** Functions/natives known to reference this symbol (no line data). */
   referrers: string[];
+  /** pawndoc doc comment: inner XML of <summary> or <remarks> (raw). */
+  doc?: string;
   /** 1-based definition line if known (filled by the line indexer, tier 2b). */
   line?: number;
   /** File of the definition if known (filled by the line indexer). */
@@ -69,6 +73,9 @@ const PARAM_RE = /<param name="([^"]*)">([\s\S]*?)<\/param>/g;
 const INNER_TAG_RE = /<tagname value="([^"]*)"\s*\/>/;
 const INNER_LIB_RE = /<library>([^<]*)<\/library>/;
 const REFERRER_RE = /<referrer name="([^"]*)"\s*\/>/g;
+const SUMMARY_RE = /<summary>([\s\S]*?)<\/summary>/;
+const REMARKS_RE = /<remarks>([\s\S]*?)<\/remarks>/;
+const PARAMINFO_RE = /<paraminfo>([\s\S]*?)<\/paraminfo>/;
 
 function stripTags(html: string): string {
   return html
@@ -85,12 +92,19 @@ function extractFunctions(xml: string): FunctionSymbol[] {
     const simple = parenIdx === -1 ? syntax : syntax.slice(0, parenIdx);
     const params: ParamInfo[] = [];
     for (const pm of body.matchAll(PARAM_RE)) {
-      params.push({ name: pm[1], info: stripTags(pm[2]) });
+      const pi = PARAMINFO_RE.exec(pm[2]);
+      const docRaw = pm[2].replace(PARAMINFO_RE, "").trim();
+      params.push({
+        name: pm[1],
+        info: pi ? stripTags(pi[1]) : "",
+        ...(docRaw ? { doc: docRaw } : {}),
+      });
     }
     const tag = INNER_TAG_RE.exec(body);
     const lib = INNER_LIB_RE.exec(body);
     const referrers: string[] = [];
     for (const r of body.matchAll(REFERRER_RE)) referrers.push(r[1]);
+    const summary = SUMMARY_RE.exec(body)?.[1] ?? REMARKS_RE.exec(body)?.[1];
     out.push({
       name: simple || rawName,
       syntax,
@@ -98,6 +112,7 @@ function extractFunctions(xml: string): FunctionSymbol[] {
       returnTag: tag?.[1],
       library: lib?.[1],
       referrers,
+      ...(summary && summary.trim() ? { doc: summary.trim() } : {}),
     });
   }
   return out;

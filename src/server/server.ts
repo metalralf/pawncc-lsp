@@ -339,12 +339,16 @@ connection.onCompletion((params: TextDocumentPositionParams): CompletionItem[] =
   const items: CompletionItem[] = [];
   for (const fn of index.functions) {
     if (needle && !fn.name.toLowerCase().includes(needle)) continue;
+    const docMd = fn.doc ? pawndocToMarkdown(fn.doc) : "";
     items.push({
       label: fn.name,
       kind: CompletionItemKind.Function,
       detail: fn.syntax,
       filterText: fn.name,
-      documentation: fn.library ? `library: ${fn.library}` : undefined,
+      documentation:
+        docMd || fn.library
+          ? { kind: "markdown", value: [docMd, fn.library ? `library: ${fn.library}` : ""].filter(Boolean).join("\n\n") }
+          : undefined,
     });
   }
   if (needle.length >= 2) {
@@ -360,6 +364,22 @@ connection.onCompletion((params: TextDocumentPositionParams): CompletionItem[] =
   return items;
 });
 
+/** Render raw pawndoc XML fragments (summary/remarks/param text) as hover markdown. */
+function pawndocToMarkdown(raw: string): string {
+  return raw
+    .replace(/<\/?(?:summary|remarks|para)>/g, "\n")
+    .replace(/<c>([\s\S]*?)<\/c>/g, "`$1`")
+    .replace(/<code>([\s\S]*?)<\/code>/g, "`$1`")
+    .replace(/<b>([\s\S]*?)<\/b>/g, "**$1**")
+    .replace(/<i>([\s\S]*?)<\/i>/g, "*$1*")
+    .replace(/<br\s*\/?>/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 connection.onHover((params: TextDocumentPositionParams): Hover | null => {
   if (!index && !sourceIndex) return null;
   const doc = documents.get(params.textDocument.uri);
@@ -371,11 +391,13 @@ connection.onHover((params: TextDocumentPositionParams): Hover | null => {
   const fn = index?.functions.find((f) => f.name === word);
   if (fn) {
     lines.push("```pawn", fn.syntax, "```");
+    if (fn.doc) lines.push("", pawndocToMarkdown(fn.doc));
     if (fn.returnTag) lines.push("", `returns: \`${fn.returnTag}\``);
     if (fn.params.length > 0) {
       lines.push("", "**params**");
       for (const p of fn.params) {
-        lines.push(`- \`${p.name}\`${p.info ? `: ${p.info}` : ""}`);
+        const pdoc = p.doc ? pawndocToMarkdown(p.doc).replace(/\n+/g, " ") : "";
+        lines.push(`- \`${p.name}\`${p.info ? `: ${p.info}` : ""}${pdoc ? ` — ${pdoc}` : ""}`);
       }
     }
     if (fn.referrers.length > 0) {
