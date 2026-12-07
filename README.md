@@ -29,7 +29,7 @@ macros). This server compiles your code instead of guessing. Nothing on the
 market wires `pawncc` itself into an LSP (verified inventory:
 [docs/RESEARCH.md](docs/RESEARCH.md)).
 
-## Status (0.0.1, scaffold)
+## Status (0.0.1, unpublished)
 
 - ✅ Tier 1 — diagnostics: broken fixtures get red squiggles from real
   `pawncc` output (`file(line) : error NNN: …`), attributed per file,
