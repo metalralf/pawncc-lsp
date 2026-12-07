@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "publisher": "metalralf",
   "license": "CC-BY-NC-ND-4.0",
+  "icon": "images/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/metalralf/pawncc-lsp.git"

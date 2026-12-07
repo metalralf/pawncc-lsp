@@ -8,6 +8,8 @@ package-lock.json
 src/**
 scripts/**
 docs/**
+images/social-preview.svg
+images/social-preview.png
 *.vsix
 *.log
 *.amx

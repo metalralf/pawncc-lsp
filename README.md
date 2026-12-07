@@ -1,5 +1,7 @@
 # pawncc-lsp
 
+![pawncc-lsp — compiler-accurate Pawn language server](images/banner.png)
+
 A **compiler-accurate Language Server for SA-MP / open.mp Pawn**, shipped as a
 VS Code extension.
 
